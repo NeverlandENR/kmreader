@@ -5,10 +5,10 @@
   final class NativeCoverContainerView: NSView {
     let slotViews = [NativeCoverSlotView(), NativeCoverSlotView(), NativeCoverSlotView()]
     var onDidLayout: (() -> Void)?
-    /// Finger travel of a completed two-finger trackpad swipe: negative = leftward.
-    var onSwipe: ((CGFloat) -> Void)?
+    /// A two-finger trackpad gesture as a drag, so the page can follow the fingers.
+    var onTrackpadDrag: ((TrackpadDragTracker.Update) -> Void)?
 
-    private var swipeTracker = TrackpadSwipeTracker()
+    private var dragTracker = TrackpadDragTracker()
 
     override init(frame frameRect: NSRect) {
       super.init(frame: frameRect)
@@ -28,16 +28,16 @@
     func prepareForDismantle() {
       slotViews.forEach { $0.prepareForDismantle() }
       onDidLayout = nil
-      onSwipe = nil
+      onTrackpadDrag = nil
     }
 
     override func scrollWheel(with event: NSEvent) {
-      guard onSwipe != nil, TrackpadSwipeTracker.isTrackpadGesture(event) else {
+      guard onTrackpadDrag != nil, TrackpadSwipeTracker.isTrackpadGesture(event) else {
         super.scrollWheel(with: event)
         return
       }
-      if let travel = swipeTracker.consume(event) {
-        onSwipe?(travel)
+      if let update = dragTracker.consume(event) {
+        onTrackpadDrag?(update)
       }
     }
 

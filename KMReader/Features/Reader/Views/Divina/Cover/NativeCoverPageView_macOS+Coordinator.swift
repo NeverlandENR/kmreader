@@ -27,6 +27,8 @@
       private var doubleClickRecognizer: NSClickGestureRecognizer?
       private var longPressRecognizer: NSPressGestureRecognizer?
       private var singleClickWorkItem: DispatchWorkItem?
+      private var isTrackpadDragging = false
+      private var didTurnZoomedSwipe = false
 
       init(_ parent: NativeCoverPageView) {
         self.parent = parent
@@ -40,16 +42,44 @@
         containerView.layer?.backgroundColor = NSColor(parent.renderConfig.readerBackground.color).cgColor
         attachPanRecognizerIfNeeded(to: containerView)
         attachClickRecognizersIfNeeded(to: containerView)
-        containerView.onSwipe = { [weak self] travel in
-          self?.handleTrackpadSwipe(travel: travel)
+        containerView.onTrackpadDrag = { [weak self] update in
+          self?.handleTrackpadDrag(update)
         }
       }
 
-      private func handleTrackpadSwipe(travel: CGFloat) {
-        guard !parent.mode.isVertical, !isAnimatingTransition, !isUserPanning else { return }
-        // Fingers moving left advance a left-to-right book and go back in a right-to-left one.
-        let forward = parent.readingDirection == .rtl ? travel > 0 : travel < 0
-        parent.onSwipeStep(forward)
+      /// The page follows the fingers like a mouse drag and turns or springs back on release.
+      /// A zoomed page only hands over a swipe that pushes past its edge: that one turns a page
+      /// through the reader's navigation (panel mode included), since a zoomed deck can't drag.
+      private func handleTrackpadDrag(_ update: TrackpadDragTracker.Update) {
+        if parent.viewModel.isZoomed {
+          handleZoomedTrackpadSwipe(update)
+          return
+        }
+        switch update {
+        case .changed(let translation):
+          guard isTrackpadDragging || !isAnimatingTransition, !isPointerPanning else { return }
+          isTrackpadDragging = true
+          handlePanChanged(translation: translation)
+        case .ended(let translation, let velocity):
+          guard isTrackpadDragging else { return }
+          isTrackpadDragging = false
+          handlePanEnded(translation: translation, velocity: velocity)
+        }
+      }
+
+      private func handleZoomedTrackpadSwipe(_ update: TrackpadDragTracker.Update) {
+        switch update {
+        case .changed(let translation):
+          guard !didTurnZoomedSwipe, abs(translation.x) > abs(translation.y),
+            abs(translation.x) >= TrackpadSwipeTracker.threshold
+          else { return }
+          didTurnZoomedSwipe = true
+          // Fingers moving left advance a left-to-right book and go back in a right-to-left one.
+          let forward = parent.readingDirection == .rtl ? translation.x > 0 : translation.x < 0
+          parent.onSwipeStep(forward)
+        case .ended:
+          didTurnZoomedSwipe = false
+        }
       }
 
       func update(from parent: NativeCoverPageView) {
@@ -243,6 +273,10 @@
       }
 
       private var isUserPanning: Bool {
+        isPointerPanning || isTrackpadDragging
+      }
+
+      private var isPointerPanning: Bool {
         guard let panRecognizer else { return false }
         switch panRecognizer.state {
         case .began, .changed:
