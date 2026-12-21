@@ -47,6 +47,14 @@
     let readListContext: ReaderReadListContext?
     let onDismiss: () -> Void
     let onTapZoneTap: ReaderTapZoneTapHandler
+    private(set) var onSwipeStep: ReaderSwipeStepHandler = { _ in }
+
+    /// A two-finger trackpad swipe turns one page (or spread) in horizontal modes.
+    func onTrackpadPageSwipe(_ handler: @escaping ReaderSwipeStepHandler) -> NativeCoverPageView {
+      var view = self
+      view.onSwipeStep = handler
+      return view
+    }
 
     func makeCoordinator() -> Coordinator {
       Coordinator(self)

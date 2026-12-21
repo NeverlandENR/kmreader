@@ -1214,6 +1214,7 @@ struct DivinaReaderView: View {
               onDismiss: { closeReader() },
               onTapZoneTap: handleTapZoneTap
             )
+            .onTrackpadPageSwipe(handleTrackpadSwipe)
           #else
             NativeCoverPageView(
               mode: PageViewMode(direction: readingDirection, useDualPage: useDualPage),
@@ -2082,7 +2083,11 @@ struct DivinaReaderView: View {
   /// the swipe pushes past the edge it rests on.
   private func handleTrackpadSwipe(forward: Bool) {
     guard viewModel.hasPages, !isPresentingModalSheet, !viewModel.isPageContextMenuPresented
-    else { return }
+    else {
+      logger.debug("trackpad swipe ignored: no pages, sheet or context menu")
+      return
+    }
+    logger.debug("trackpad swipe \(forward ? "forward" : "back")")
     goToReaderPosition(forward ? .next : .previous)
   }
 

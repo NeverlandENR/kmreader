@@ -2,8 +2,8 @@
   import AppKit
 
   /// One page's zoom view. It keeps trackpad swipes only while zoomed, to pan; a swipe on an
-  /// unzoomed page, or one that pushes past the edge the zoomed page already rests on, goes
-  /// to the paged scroll view around it, which turns the page.
+  /// unzoomed page, or one that pushes past the edge the zoomed page already rests on, goes up
+  /// the responder chain to the page view that owns paging (scroll strip or cover deck).
   final class ZoomablePageScrollView: NSScrollView {
     private enum Route {
       case undecided
@@ -11,6 +11,7 @@
       case pageTurn
     }
 
+    private let logger = AppLogger(.reader)
     private var route: Route = .pan
     private var restsOnLeadingEdge = false
     private var restsOnTrailingEdge = false
@@ -33,7 +34,7 @@
 
       switch route {
       case .pageTurn:
-        superview?.enclosingScrollView?.scrollWheel(with: event)
+        nextResponder?.scrollWheel(with: event)
       case .pan, .undecided:
         super.scrollWheel(with: event)
       }
@@ -42,6 +43,7 @@
     private func startGesture() {
       guard isZoomed, let documentView else {
         route = .pageTurn
+        logger.debug("trackpad gesture on an unzoomed page: hand over to paging")
         return
       }
       let visible = contentView.bounds

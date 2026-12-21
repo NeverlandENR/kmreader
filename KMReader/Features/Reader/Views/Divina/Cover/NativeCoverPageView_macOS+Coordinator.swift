@@ -40,6 +40,16 @@
         containerView.layer?.backgroundColor = NSColor(parent.renderConfig.readerBackground.color).cgColor
         attachPanRecognizerIfNeeded(to: containerView)
         attachClickRecognizersIfNeeded(to: containerView)
+        containerView.onSwipe = { [weak self] travel in
+          self?.handleTrackpadSwipe(travel: travel)
+        }
+      }
+
+      private func handleTrackpadSwipe(travel: CGFloat) {
+        guard !parent.mode.isVertical, !isAnimatingTransition, !isUserPanning else { return }
+        // Fingers moving left advance a left-to-right book and go back in a right-to-left one.
+        let forward = parent.readingDirection == .rtl ? travel > 0 : travel < 0
+        parent.onSwipeStep(forward)
       }
 
       func update(from parent: NativeCoverPageView) {
