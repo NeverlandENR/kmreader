@@ -884,22 +884,14 @@
       /// current one out; backward, the current page is pushed out ahead of the previous one.
       private func carouselOffset(for slotIndex: Int) -> CGFloat {
         guard !isFadeTransition, let transitionDirection else { return 0 }
-        let extent = primaryExtent
-        if transitionDirection == 1, slotIndex == deckState.middleSlotIndex {
-          let side: CGFloat
-          if dragOffset < 0 {
-            side = 1
-          } else if dragOffset > 0 {
-            side = -1
-          } else {
-            side = parent.mode.isRTL ? -1 : 1
-          }
-          return dragOffset + side * extent
-        }
-        if transitionDirection == -1, slotIndex == deckState.frontSlotIndex {
-          return dragOffset + (dragOffset < 0 ? extent : -extent)
-        }
-        return 0
+        let isCompanion =
+          (transitionDirection == 1 && slotIndex == deckState.middleSlotIndex)
+          || (transitionDirection == -1 && slotIndex == deckState.frontSlotIndex)
+        guard isCompanion else { return 0 }
+        // The side comes from the reading direction, never from the drag's sign: a backward turn
+        // ends at offset 0, where a sign test would flip the page across the screen.
+        let forwardSign: CGFloat = parent.mode.isVertical ? -1 : (parent.mode.isRTL ? 1 : -1)
+        return dragOffset - forwardSign * primaryExtent
       }
 
       private func shiftedFrame(for bounds: CGRect, offset: CGFloat) -> CGRect {
