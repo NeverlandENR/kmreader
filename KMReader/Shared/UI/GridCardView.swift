@@ -37,6 +37,10 @@ struct GridCardView<Badge: View, Menu: View, Detail: View, OverlayDetail: View>:
   let detail: Detail
   let overlayDetail: OverlayDetail
 
+  #if os(macOS)
+    @State private var isHovering = false
+  #endif
+
   @AppStorage("coverOnlyCards") private var coverOnlyCards: Bool = false
   @AppStorage("cardTextOverlayMode") private var cardTextOverlayMode: Bool = false
   @AppStorage("thumbnailShowProgressBar") private var thumbnailShowProgressBar: Bool = true
@@ -134,6 +138,13 @@ struct GridCardView<Badge: View, Menu: View, Detail: View, OverlayDetail: View>:
       } menu: {
         menu
       }
+      #if os(macOS)
+        // The cover lifts a little under the pointer.
+        .scaleEffect(isHovering ? 1.035 : 1, anchor: .bottom)
+        .shadow(color: .black.opacity(isHovering ? 0.25 : 0), radius: 10, y: 6)
+        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: isHovering)
+        .onHover { isHovering = $0 }
+      #endif
 
       if let progress, thumbnailShowProgressBar {
         ReadingProgressBar(progress: progress, type: .card, padsBottom: !showsTextOverlay)

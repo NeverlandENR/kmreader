@@ -11,6 +11,8 @@ import SwiftUI
 @MainActor
 struct ReadListsInProgressSectionView: View {
   let section: DashboardSection
+  /// The list the home banner already shows.
+  var skipping: String? = nil
 
   @AppStorage("dashboard") private var dashboard: DashboardConfiguration = DashboardConfiguration()
 
@@ -20,7 +22,7 @@ struct ReadListsInProgressSectionView: View {
     let librarySelection = Set(
       LibraryScopeSelectionStore.shared.effectiveLibraryIds(pinned: dashboard.libraryIds))
     return ReadListReadingService.shared.continuations.filter {
-      librarySelection.isEmpty || librarySelection.contains($0.libraryId)
+      (librarySelection.isEmpty || librarySelection.contains($0.libraryId)) && $0.readListId != skipping
     }
   }
 

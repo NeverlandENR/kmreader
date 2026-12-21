@@ -11,6 +11,12 @@ import SwiftUI
 struct DashboardSectionView: View {
   let section: DashboardSection
   let viewModel: DashboardViewModel
+  /// Comics a row above already shows.
+  var hiddenIds: Set<String> = []
+
+  private var items: [IdentifiedString] {
+    viewModel.items(for: section).filter { !hiddenIds.contains($0.id) }
+  }
 
   @AppStorage("dashboard") private var dashboard: DashboardConfiguration = DashboardConfiguration()
 
@@ -27,15 +33,15 @@ struct DashboardSectionView: View {
   }
 
   var body: some View {
-    if !viewModel.isEmpty(for: section) {
+    if !items.isEmpty {
       DashboardSectionLayout(
         section: section,
         destination: .dashboardSectionDetail(section: section),
         showsCardKindMenu: true,
-        itemIds: viewModel.items(for: section).map(\.id)
+        itemIds: items.map(\.id)
       ) {
         LazyHStack(alignment: .top, spacing: LayoutConfig.defaultSpacing) {
-          ForEach(viewModel.items(for: section)) { item in
+          ForEach(items) { item in
             itemView(for: item.id)
               .id(item.id)
               .frame(width: itemWidth)

@@ -35,6 +35,24 @@ struct DashboardView: View {
     dashboard.sections.filter { $0 != .readListsInProgress || readListContinuationEnabled }
   }
 
+  /// The read lists being read, in the library scope; the most recent one is the banner.
+  private var continuations: [ReadListContinuation] {
+    guard readListContinuationEnabled else { return [] }
+    let scope = Set(effectiveLibraryIds)
+    return ReadListReadingService.shared.continuations.filter { scope.isEmpty || scope.contains($0.libraryId) }
+  }
+
+  /// Each comic shows once on the home screen: a row leaves out what a row above it already shows.
+  private var hiddenIdsBySection: [DashboardSection: Set<String>] {
+    var shown = Set(continuations.map(\.bookId))
+    var hidden: [DashboardSection: Set<String>] = [:]
+    for section in renderedSections where section.contentKind == .books {
+      hidden[section] = shown
+      shown.formUnion(viewModel.items(for: section).map(\.id))
+    }
+    return hidden
+  }
+
   private var effectiveLibraryIds: [String] {
     scopeSelectionStore.effectiveLibraryIds(pinned: dashboard.libraryIds)
   }
@@ -127,11 +145,17 @@ struct DashboardView: View {
           showLibraryAddSheet = true
         }
 
+        if let hero = continuations.first {
+          DashboardHeroView(continuation: hero)
+        }
+
+        let hidden = hiddenIdsBySection
         ForEach(renderedSections, id: \.id) { section in
           if section == .readListsInProgress {
-            ReadListsInProgressSectionView(section: section)
+            ReadListsInProgressSectionView(section: section, skipping: continuations.first?.readListId)
+            DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
           } else {
-            DashboardSectionView(section: section, viewModel: viewModel)
+            DashboardSectionView(section: section, viewModel: viewModel, hiddenIds: hidden[section] ?? [])
           }
         }
       }

@@ -1,0 +1,62 @@
+//
+// DashboardReadListsShelfView.swift
+//
+//
+
+import SwiftUI
+
+/// The home screen's row of reading lists as posters, most recently changed first.
+@MainActor
+struct DashboardReadListsShelfView: View {
+  let libraryIds: [String]
+
+  @State private var readListIds: [String] = []
+  private let logger = AppLogger(.dashboard)
+
+  var body: some View {
+    if !readListIds.isEmpty {
+      VStack(alignment: .leading, spacing: 8) {
+        NavigationLink(value: NavDestination.browseReadLists(scope: LibraryScopeSelectionStore.shared.scope)) {
+          HStack(spacing: 4) {
+            Text(String(localized: "Your Reading Lists"))
+              .font(.title3.weight(.bold))
+            Image(systemName: "chevron.right")
+              .font(.caption.weight(.bold))
+              .foregroundStyle(.secondary)
+          }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal)
+
+        ScrollView(.horizontal, showsIndicators: false) {
+          LazyHStack(alignment: .top, spacing: LayoutConfig.defaultSpacing) {
+            ForEach(readListIds, id: \.self) { readListId in
+              ReadListQueryItemView(readListId: readListId, layout: .grid) {
+                readListIds.removeAll { $0 == readListId }
+              }
+              .frame(width: LayoutConfig.gridCardWidth)
+            }
+          }
+          .padding(.horizontal)
+        }
+      }
+      .padding(.vertical, 8)
+    }
+    Color.clear
+      .frame(height: 0)
+      .task(id: libraryIds) { await load() }
+  }
+
+  private func load() async {
+    do {
+      let page = try await ReadListService.getReadLists(
+        libraryIds: libraryIds.isEmpty ? nil : libraryIds,
+        size: 30,
+        sort: "lastModifiedDate,desc"
+      )
+      readListIds = page.content.map(\.id)
+    } catch {
+      logger.debug("Reading lists row not loaded: \(error)")
+    }
+  }
+}

@@ -18,51 +18,34 @@ struct ReadListDetailWideLayoutView<Actions: View>: View {
   @Bindable var selection: BatchSelectionModel
   @ViewBuilder let actions: Actions
 
-  /// Cover stays narrower than the rail instead of filling it edge to edge.
-  private let coverWidth: CGFloat = LayoutConfig.detailWideCoverWidth
-
-  /// Action card caps its width inside the rail, like the cover.
-  private let cardWidthCap: CGFloat = 400
-
   var body: some View {
-    DetailWideLayoutView(availableWidth: availableWidth) { railWidth in
+    // A show-like page: banner header across the width, then the list's parts as tabs.
+    ScrollView {
       VStack(alignment: .leading, spacing: 20) {
-        DetailCoverView(
-          id: readList.id,
-          type: .readlist,
-          width: coverWidth,
-          cornerRadius: 12
-        )
-        .frame(maxWidth: .infinity, alignment: .center)
-
-        ReadListHeroInfoView(readList: readList)
-          .environment(\.detailHeroCentered, true)
-
-        DetailActionCard {
-          ReadListBookCountView(readList: readList)
-
+        ReadListShowHeaderView(readList: readList) {
           actions
         }
-        .environment(\.detailHeroCentered, true)
-        .frame(width: min(cardWidthCap, railWidth))
-        .frame(maxWidth: .infinity, alignment: .center)
+
+        if item != nil {
+          ReadListPartsView(
+            readListId: readListId,
+            readListContext: ReaderReadListContext(id: readList.id, name: readList.name)
+          ) {
+            BooksListViewForReadList(
+              readListId: readListId,
+              showFilterSheet: $showFilterSheet,
+              showSavedFilters: $showSavedFilters,
+              selection: selection
+            )
+          }
+        }
 
         DetailTimestampsView(
           created: readList.createdDate, lastModified: readList.lastModifiedDate
         )
-        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal)
       }
-    } column: {
-      if item != nil {
-        VStack(alignment: .leading, spacing: 20) {
-          BooksListViewForReadList(
-            readListId: readListId,
-            showFilterSheet: $showFilterSheet,
-            showSavedFilters: $showSavedFilters,
-            selection: selection
-          )
-        }
-      }
+      .padding(.vertical)
     }
   }
 }
