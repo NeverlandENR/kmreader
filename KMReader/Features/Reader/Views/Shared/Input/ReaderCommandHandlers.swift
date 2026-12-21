@@ -1,6 +1,7 @@
 import Foundation
 
 typealias ReaderTapZoneTapHandler = (_ normalizedX: CGFloat, _ normalizedY: CGFloat) -> Void
+typealias ReaderSwipeStepHandler = (_ forward: Bool) -> Void
 
 struct ReaderCommandHandlers {
   let showReaderSettings: () -> Void

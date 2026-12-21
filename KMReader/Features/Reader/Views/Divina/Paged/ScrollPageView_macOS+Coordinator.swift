@@ -899,6 +899,12 @@
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: workItem)
       }
 
+      func handleTrackpadSwipe(travel: CGFloat) {
+        // Fingers moving left advance a left-to-right book and go back in a right-to-left one.
+        let forward = parent.readingDirection == .rtl ? travel > 0 : travel < 0
+        parent.onSwipeStep(forward)
+      }
+
       @objc func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
         singleClickWorkItem?.cancel()
         singleClickWorkItem = nil

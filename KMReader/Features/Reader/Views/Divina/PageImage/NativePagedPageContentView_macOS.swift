@@ -3,7 +3,7 @@
   import SwiftUI
 
   final class NativePagedPageContentView: NSView {
-    private let scrollView = NSScrollView()
+    private let scrollView = ZoomablePageScrollView()
     private let contentStack = NSStackView()
     private var pageViews: [NativePageItem] = []
 

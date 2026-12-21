@@ -13,6 +13,7 @@
     let readListContext: ReaderReadListContext?
     let onDismiss: () -> Void
     let onTapZoneTap: ReaderTapZoneTapHandler
+    private(set) var onSwipeStep: ReaderSwipeStepHandler = { _ in }
 
     init(
       mode: PageViewMode,
@@ -36,6 +37,13 @@
       self.readListContext = readListContext
       self.onDismiss = onDismiss
       self.onTapZoneTap = onTapZoneTap
+    }
+
+    /// A two-finger trackpad swipe turns one page (or spread) in horizontal modes.
+    func onTrackpadPageSwipe(_ handler: @escaping ReaderSwipeStepHandler) -> ScrollPageView {
+      var view = self
+      view.onSwipeStep = handler
+      return view
     }
 
     func makeCoordinator() -> Coordinator {
@@ -64,7 +72,11 @@
         forItemWithIdentifier: NSUserInterfaceItemIdentifier(Coordinator.endCellReuseIdentifier)
       )
 
-      let scrollView = NSScrollView()
+      let scrollView = PagedSwipeScrollView()
+      scrollView.turnsPagesOnSwipe = !mode.isVertical
+      scrollView.onSwipe = { [weak coordinator = context.coordinator] travel in
+        coordinator?.handleTrackpadSwipe(travel: travel)
+      }
       scrollView.documentView = collectionView
       scrollView.hasVerticalScroller = false
       scrollView.hasHorizontalScroller = false
@@ -114,6 +126,7 @@
 
       collectionView.backgroundColors = [NSColor(renderConfig.readerBackground.color)]
       collectionView.userInterfaceLayoutDirection = .leftToRight
+      (scrollView as? PagedSwipeScrollView)?.turnsPagesOnSwipe = !mode.isVertical
 
       if let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout {
         let targetDirection: NSCollectionView.ScrollDirection = mode.isVertical ? .vertical : .horizontal

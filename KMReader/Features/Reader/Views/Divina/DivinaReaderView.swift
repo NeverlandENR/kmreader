@@ -1281,6 +1281,9 @@ struct DivinaReaderView: View {
       onDismiss: { closeReader() },
       onTapZoneTap: handleTapZoneTap
     )
+    #if os(macOS)
+      .onTrackpadPageSwipe(handleTrackpadSwipe)
+    #endif
   }
 
   @ViewBuilder
@@ -2073,6 +2076,14 @@ struct DivinaReaderView: View {
     case .toggleControls:
       toggleControls()
     }
+  }
+
+  /// Unlike tap zones, a swipe also works on a zoomed page: the page only hands it over once
+  /// the swipe pushes past the edge it rests on.
+  private func handleTrackpadSwipe(forward: Bool) {
+    guard viewModel.hasPages, !isPresentingModalSheet, !viewModel.isPageContextMenuPresented
+    else { return }
+    goToReaderPosition(forward ? .next : .previous)
   }
 
   private func goToReaderPosition(_ step: ReaderNavigationStep) {
