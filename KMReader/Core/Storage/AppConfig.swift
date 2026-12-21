@@ -1102,9 +1102,9 @@ enum AppConfig {
     }
   }
 
-  static let trackpadSwipeSpeedDefault = 1.0
-  static let trackpadSwipeTurnRatioDefault = 0.18
-  static let trackpadSwipeSlideDurationDefault = 0.3
+  static nonisolated let trackpadSwipeSpeedDefault = 1.0
+  static nonisolated let trackpadSwipeTurnRatioDefault = 0.18
+  static nonisolated let trackpadSwipeSlideDurationDefault = 0.3
 
   /// How far a page moves per unit of finger travel in a two-finger trackpad swipe (macOS).
   static nonisolated var trackpadSwipeSpeed: Double {
