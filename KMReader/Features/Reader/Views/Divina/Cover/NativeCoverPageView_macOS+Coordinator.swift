@@ -947,8 +947,10 @@
           return .hidden
         }
 
-        // Idle neighbors stay composited underneath the opaque front slot so a
-        // page turn reveals an already-rendered page with no fade or first-frame flash.
+        // Idle neighbors stay composited underneath the front slot so a page turn reveals an
+        // already-rendered page with no first-frame flash. Slots are see-through (only the pages
+        // move when the deck slides), so at rest the neighbors are kept at zero opacity: a single
+        // page would otherwise show the spread beneath it around its edges.
         if slotIndex == deckState.frontSlotIndex {
           return SlotRenderState(
             isVisible: true,
@@ -959,9 +961,10 @@
           )
         }
         if slotIndex == deckState.middleSlotIndex {
-          return SlotRenderState(isVisible: true, isMoving: false, isElevated: false, isActive: false, zIndex: 1)
+          return SlotRenderState(
+            isVisible: true, isMoving: false, isElevated: false, isActive: false, zIndex: 1, alpha: 0)
         }
-        return SlotRenderState(isVisible: true, isMoving: false, isElevated: false, isActive: false, zIndex: 0)
+        return SlotRenderState(isVisible: true, isMoving: false, isElevated: false, isActive: false, zIndex: 0, alpha: 0)
       }
 
       private func pageShadow(for offset: CGFloat, isElevated: Bool) -> (
