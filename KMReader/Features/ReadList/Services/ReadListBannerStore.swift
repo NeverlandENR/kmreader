@@ -12,7 +12,7 @@ import Observation
   import UIKit
 #endif
 
-/// Wide banner art of read lists: the widest image a list has in Komga (the Comics bot uploads a 16:9 one next
+/// Wide banner art of read lists: the widest image a list has in Komga (the Comics bot uploads a wide one next
 /// to the poster). Images are kept on disk by their Komga image id, so new art gets a new file and old art is
 /// never shown stale. Lists without a banner answer nil, and the views fall back to a blurred cover.
 @MainActor

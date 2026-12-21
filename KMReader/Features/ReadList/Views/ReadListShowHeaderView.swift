@@ -15,6 +15,11 @@ struct ReadListShowHeaderView<Actions: View>: View {
   @Environment(\.readerActions) private var readerActions
   @State private var banners = ReadListBannerStore.shared
   @State private var showsFullSummary = false
+  @State private var width: CGFloat = 1000
+
+  private var headerHeight: CGFloat {
+    min(max(width / DashboardHeroView.bannerAspect, 300), 560)
+  }
 
   private var continuation: ReadListContinuation? {
     ReadListReadingService.shared.continuations.first { $0.readListId == readList.id }
@@ -25,7 +30,7 @@ struct ReadListShowHeaderView<Actions: View>: View {
       ZStack(alignment: .bottomLeading) {
         backdrop
           .frame(maxWidth: .infinity)
-          .frame(height: 340)
+          .frame(height: headerHeight)
           .clipped()
 
         LinearGradient(
@@ -40,8 +45,9 @@ struct ReadListShowHeaderView<Actions: View>: View {
         }
         .padding(28)
       }
-      .frame(height: 340)
+      .frame(height: headerHeight)
       .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+      .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
       .padding(.horizontal)
 
       DetailActionCard {

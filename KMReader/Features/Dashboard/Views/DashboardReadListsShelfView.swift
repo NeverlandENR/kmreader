@@ -17,16 +17,22 @@ struct DashboardReadListsShelfView: View {
     if !readListIds.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
         NavigationLink(value: NavDestination.browseReadLists(scope: LibraryScopeSelectionStore.shared.scope)) {
-          HStack(spacing: 4) {
+          HStack {
             Text(String(localized: "Your Reading Lists"))
-              .font(.title3.weight(.bold))
+              .font(.title2)
+              .bold()
+              .fontDesign(.serif)
             Image(systemName: "chevron.right")
-              .font(.caption.weight(.bold))
               .foregroundStyle(.secondary)
           }
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .padding(.horizontal)
+        .padding(.top, LayoutConfig.dashboardSectionTopPadding)
+        #if os(macOS)
+          .padding(.leading, 16)
+        #endif
 
         ScrollView(.horizontal, showsIndicators: false) {
           LazyHStack(alignment: .top, spacing: LayoutConfig.defaultSpacing) {
@@ -38,6 +44,9 @@ struct DashboardReadListsShelfView: View {
             }
           }
           .padding(.horizontal)
+          #if os(macOS)
+            .padding(.leading, 16)
+          #endif
         }
       }
       .padding(.vertical, 8)

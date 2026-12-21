@@ -20,12 +20,13 @@ struct DashboardHeroView: View {
     return Double(continuation.booksRead) / Double(continuation.bookCount)
   }
 
+  /// The banner art's shape (2560x1100 from the Comics bot), so its covers show whole.
+  static let bannerAspect: CGFloat = 2560 / 1100
+
+  @State private var width: CGFloat = 1000
+
   private var heroHeight: CGFloat {
-    #if os(macOS)
-      return 380
-    #else
-      return PlatformHelper.isPad ? 360 : 260
-    #endif
+    min(max(width / Self.bannerAspect, 260), 620)
   }
 
   var body: some View {
@@ -51,6 +52,7 @@ struct DashboardHeroView: View {
     .scaleEffect(isHovering ? 1.005 : 1)
     .animation(.easeOut(duration: 0.25), value: isHovering)
     .onHover { isHovering = $0 }
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     .padding(.horizontal)
     .padding(.vertical, 12)
     .task(id: continuation.readListId) {
