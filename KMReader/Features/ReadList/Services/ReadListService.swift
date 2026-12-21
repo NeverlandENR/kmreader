@@ -94,13 +94,15 @@ nonisolated enum ReadListService {
     }
 
     // Metadata filters
-    if let authors = browseOpts.metadataFilter.authors, !authors.isEmpty {
+    let metadataFilter = browseOpts.effectiveMetadataFilter
+    if let authors = metadataFilter.authors, !authors.isEmpty {
       for author in authors {
         queryItems.append(URLQueryItem(name: "author", value: "\(author),"))
       }
     }
 
-    if let tags = browseOpts.metadataFilter.tags, !tags.isEmpty {
+    // Komga matches any of several `tag` values here.
+    if let tags = metadataFilter.tags, !tags.isEmpty {
       for tag in tags {
         queryItems.append(URLQueryItem(name: "tag", value: tag))
       }

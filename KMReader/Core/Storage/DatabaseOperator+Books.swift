@@ -1110,7 +1110,7 @@ extension DatabaseOperator {
     if !readListBrowseOpts.excludeReadStatuses.isEmpty && readListBrowseOpts.excludeReadStatuses.contains(status) {
       return false
     }
-    return matchesBookMetadataFilter(book: book, filter: readListBrowseOpts.metadataFilter)
+    return matchesBookMetadataFilter(book: book, filter: readListBrowseOpts.effectiveMetadataFilter)
   }
 
   /// SQL predicate for books the offline list shows; shared with the offline

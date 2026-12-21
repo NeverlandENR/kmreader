@@ -73,6 +73,11 @@ struct BookCardView: View {
       progress: item.progress,
       isInProgress: item.isInProgress
     ) {
+      if let rating = ComicRating(tags: item.book.metadata.tags), !coverOnly {
+        ComicRatingBadge(rating: rating)
+          .padding(6)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      }
       if let selectionIsSelected {
         SelectionBadge(isSelected: selectionIsSelected, onCover: true)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)

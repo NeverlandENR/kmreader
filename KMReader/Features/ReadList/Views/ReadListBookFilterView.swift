@@ -71,6 +71,8 @@ struct ReadListBookFilterView: View {
 
         DownloadStatusFilterChip(filter: browseOpts.downloadFilter, openSheet: $showFilterSheet)
 
+        ComicRatingFilterMenu(selection: $browseOpts.ratingFilter, readListId: readListId)
+
         if browseOpts.oneshotFilter.isActive,
           let label = browseOpts.oneshotFilter.displayLabel(using: { _ in FilterStrings.oneshot })
         {

@@ -459,6 +459,9 @@
 
       previousBadgeLabel.stringValue = String(localized: "reader.previousBook").uppercased()
       nextBadgeLabel.stringValue = presentation.next.badgeText ?? ""
+      if let rating = ComicRating(tags: nextBook?.metadata.tags) {
+        nextBadgeLabel.textColor = NSColor(rating.color)
+      }
 
       if presentation.previous.isVisible {
         previousContainer.isHidden = false

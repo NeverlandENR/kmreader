@@ -63,9 +63,14 @@ struct BookRowView: View {
                 .foregroundColor(.secondary)
                 .lineLimit(1)
             }
-            Text("#\(item.metaNumber) - \(item.metaTitle)")
-              .foregroundColor(item.isCompleted ? .secondary : .primary)
-              .lineLimit(bookTitleLineLimit)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+              if let rating = ComicRating(tags: item.book.metadata.tags) {
+                ComicRatingBadge(rating: rating)
+              }
+              Text("#\(item.metaNumber) - \(item.metaTitle)")
+                .foregroundColor(item.isCompleted ? .secondary : .primary)
+                .lineLimit(bookTitleLineLimit)
+            }
           }
         }.adaptiveButtonStyle(.plain)
 

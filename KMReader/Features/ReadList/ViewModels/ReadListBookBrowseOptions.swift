@@ -15,6 +15,7 @@ nonisolated struct ReadListBookBrowseOptions: Equatable, RawRepresentable, Senda
   var deletedFilter: TriStateFilter<BoolTriStateFlag> = TriStateFilter()
   var downloadFilter: BrowseDownloadFilter = .all
   var metadataFilter: MetadataFilterConfig = MetadataFilterConfig()
+  var ratingFilter: ComicRatingFilter = .all
   var sortField: BookSortField = .releaseDate
   var sortDirection: SortDirection = .ascending
 
@@ -45,6 +46,7 @@ nonisolated struct ReadListBookBrowseOptions: Equatable, RawRepresentable, Senda
       "deletedFilter": deletedFilter.storageValue,
       "downloadFilter": downloadFilter.rawValue,
       "metadataFilter": metadataFilter.rawValue,
+      "ratingFilter": ratingFilter.rawValue,
       "sortField": sortField.rawValue,
       "sortDirection": sortDirection.rawValue,
     ]
@@ -77,6 +79,7 @@ nonisolated struct ReadListBookBrowseOptions: Equatable, RawRepresentable, Senda
     self.downloadFilter = BrowseDownloadFilter(rawValue: dict["downloadFilter"] ?? "") ?? .all
     self.metadataFilter =
       MetadataFilterConfig(rawValue: dict["metadataFilter"] ?? "") ?? MetadataFilterConfig()
+    self.ratingFilter = ComicRatingFilter(rawValue: dict["ratingFilter"] ?? "") ?? .all
     self.sortField = BookSortField(rawValue: dict["sortField"] ?? "") ?? .releaseDate
     self.sortDirection = SortDirection(rawValue: dict["sortDirection"] ?? "") ?? .ascending
   }
@@ -85,6 +88,16 @@ nonisolated struct ReadListBookBrowseOptions: Equatable, RawRepresentable, Senda
 }
 
 extension ReadListBookBrowseOptions {
+  /// The metadata filter every query uses: an active rating filter asks for any of its
+  /// rating tags (and "guide"), in place of a tag filter set by hand.
+  nonisolated var effectiveMetadataFilter: MetadataFilterConfig {
+    guard let tags = ratingFilter.tags else { return metadataFilter }
+    var filter = metadataFilter
+    filter.tags = tags
+    filter.tagsLogic = .any
+    return filter
+  }
+
   /// Search filters for the unordered read list query on `/api/v1/books/list`.
   nonisolated func toSearchFilters() -> BookSearchFilters {
     BookSearchFilters(
@@ -92,10 +105,10 @@ extension ReadListBookBrowseOptions {
       excludeReadStatuses: Array(excludeReadStatuses),
       oneshot: oneshotFilter.effectiveBool,
       deleted: deletedFilter.effectiveBool,
-      authors: metadataFilter.authors,
-      authorsLogic: metadataFilter.authorsLogic,
-      tags: metadataFilter.tags,
-      tagsLogic: metadataFilter.tagsLogic
+      authors: effectiveMetadataFilter.authors,
+      authorsLogic: effectiveMetadataFilter.authorsLogic,
+      tags: effectiveMetadataFilter.tags,
+      tagsLogic: effectiveMetadataFilter.tagsLogic
     )
   }
 }

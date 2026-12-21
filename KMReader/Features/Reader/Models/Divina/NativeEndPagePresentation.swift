@@ -67,7 +67,7 @@ struct NativeEndPagePresentation {
 
     let nextSection = Section(
       isVisible: nextVisible,
-      badgeText: nextBook != nil && nextVisible ? String(localized: "reader.nextBook").uppercased() : nil,
+      badgeText: nextBook != nil && nextVisible ? nextBadgeText(for: nextBook) : nil,
       bookID: nextVisible ? nextBook?.id : nil,
       title: nextVisible ? nextBook?.readerChapterTitle : nil,
       detail: nextVisible ? nextBook?.readerChapterDetail : nil,
@@ -84,6 +84,13 @@ struct NativeEndPagePresentation {
       next: nextSection,
       showsCloseButton: nextSection.showsCaughtUp
     )
+  }
+
+  /// "NEXT BOOK", plus the next comic's chart rating when it has one ("NEXT BOOK · A+").
+  static func nextBadgeText(for book: Book?) -> String {
+    let base = String(localized: "reader.nextBook").uppercased()
+    guard let rating = ComicRating(tags: book?.metadata.tags) else { return base }
+    return "\(base) · \(rating.label.uppercased())"
   }
 
   static func unreadRemainingText(for count: Int?) -> String? {

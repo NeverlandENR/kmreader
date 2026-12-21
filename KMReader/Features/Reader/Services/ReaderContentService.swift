@@ -288,13 +288,32 @@ struct ReaderContentService {
     let instanceId = AppConfig.current.instanceId
     let database = await DatabaseOperator.databaseIfConfigured()
 
-    let resolvedNextBook = await resolveAdjacentBook(
+    var resolvedNextBook = await resolveAdjacentBook(
       direction: .next,
       bookId: bookId,
       readListId: readListId,
       instanceId: instanceId,
       database: database
     )
+    // A list set to skip D and optional comics moves on to the next better-rated one.
+    // Guide pages are never skipped. The step cap guards against a list that loops.
+    if AppConfig.skipsLowRated(readListId: readListId) {
+      var steps = 0
+      while let candidate = resolvedNextBook,
+        ComicRating(tags: candidate.metadata.tags)?.isSkippable == true,
+        steps < 200
+      {
+        steps += 1
+        logger.debug("⏭️ Skipping \(candidate.id): rated D or optional")
+        resolvedNextBook = await resolveAdjacentBook(
+          direction: .next,
+          bookId: candidate.id,
+          readListId: readListId,
+          instanceId: instanceId,
+          database: database
+        )
+      }
+    }
     let resolvedPreviousBook = await resolveAdjacentBook(
       direction: .previous,
       bookId: bookId,

@@ -1124,6 +1124,20 @@ enum AppConfig {
     set { UserDefaults.standard.set(min(max(newValue, 0.1), 0.6), forKey: "trackpadSwipeSlideDuration") }
   }
 
+  /// Reading lists whose "next comic" skips comics rated D or optional. Off for every list by default.
+  static nonisolated var readListsSkippingLowRated: Set<String> {
+    get {
+      let stored = UserDefaults.standard.string(forKey: "readListsSkippingLowRated") ?? ""
+      return Set(stored.split(separator: ",").map(String.init))
+    }
+    set { UserDefaults.standard.set(newValue.sorted().joined(separator: ","), forKey: "readListsSkippingLowRated") }
+  }
+
+  static nonisolated func skipsLowRated(readListId: String?) -> Bool {
+    guard let readListId else { return false }
+    return readListsSkippingLowRated.contains(readListId)
+  }
+
   private static nonisolated func storedDouble(_ key: String, default value: Double, in range: ClosedRange<Double>) -> Double {
     guard UserDefaults.standard.object(forKey: key) != nil else { return value }
     return min(max(UserDefaults.standard.double(forKey: key), range.lowerBound), range.upperBound)
