@@ -40,6 +40,8 @@
     /// The zoom sharpener's patch: a sharper copy of part of the page, laid exactly over it.
     private let sharpenedView = NSImageView()
     private var sharpenedRegion: CGRect?
+    /// The page's pixel size the patch was made for; a replaced page (Waifu2x, a re-render) drops the patch.
+    private var sharpenedPageSize: CGSize?
     private(set) var sharpenedKey: String?
 
     init() {
@@ -290,6 +292,7 @@
       let hasDisplayableImage = pageSourceImage != nil
       analysisSourceImage = shouldEnableLiveText ? pageSourceImage : nil
       imageView.image = pageSourceImage
+      positionSharpenedPatch()
 
       updateHeightConstraint(targetHeight)
       updateAnimatedPlayback(sourceFileURL: data.animatedSourceFileURL)
@@ -390,6 +393,8 @@
       }
       let fresh = sharpenedKey == nil
       sharpenedRegion = region
+      sharpenedPageSize = imageView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        .map { CGSize(width: $0.width, height: $0.height) }
       sharpenedKey = key
       sharpenedView.image = NSImage(cgImage: image, size: .zero)
       positionSharpenedPatch()
@@ -406,6 +411,7 @@
     func clearSharpenedPatch() {
       sharpenedKey = nil
       sharpenedRegion = nil
+      sharpenedPageSize = nil
       sharpenedView.image = nil
       sharpenedView.isHidden = true
     }
@@ -414,6 +420,10 @@
       guard let region = sharpenedRegion, let image = imageView.image,
         let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
       else { return }
+      guard sharpenedPageSize == CGSize(width: pixels.width, height: pixels.height) else {
+        clearSharpenedPatch()
+        return
+      }
       let frame = imageView.frame
       let scaleX = frame.width / CGFloat(pixels.width)
       let scaleY = frame.height / CGFloat(pixels.height)

@@ -504,7 +504,7 @@ struct DivinaPreferencesView: View {
                 .foregroundColor(.secondary)
             }
             Slider(value: $trackpadSwipeSlideDuration, in: 0.1...0.6, step: 0.05)
-            Text("How long the page takes to finish turning or slide back after you let go.")
+            Text("How long a page takes to slide: after you let go of a swipe, and for taps and arrow keys.")
               .font(.caption)
               .foregroundColor(.secondary)
           }

@@ -148,6 +148,10 @@ struct DashboardView: View {
         if let hero = continuations.first {
           DashboardHeroView(continuation: hero)
         }
+        // The posters sit under the lists being read, or right under the banner when that row is off.
+        if !renderedSections.contains(.readListsInProgress) {
+          DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
+        }
 
         let hidden = hiddenIdsBySection
         ForEach(renderedSections, id: \.id) { section in

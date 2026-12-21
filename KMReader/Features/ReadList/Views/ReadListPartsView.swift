@@ -13,8 +13,8 @@ struct ReadListPartsView<FullList: View>: View {
   let readListContext: ReaderReadListContext?
   @ViewBuilder let fullList: FullList
 
-  @AppStorage("readListBookBrowseOptions") private var browseOpts: ReadListBookBrowseOptions =
-    ReadListBookBrowseOptions()
+  /// This list's own rating filter; the parts ignore the other (shared) list filters.
+  @State private var ratingFilter: ComicRatingFilter = .all
   @State private var parts: [ReadListPart]?
   @State private var selectedPartId: Int?
   @State private var showsAll = false
@@ -28,6 +28,11 @@ struct ReadListPartsView<FullList: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       if let parts, !showsAll {
+        HStack {
+          ComicRatingFilterMenu(selection: $ratingFilter, readListId: readListId)
+          Spacer()
+        }
+        .padding(.horizontal)
         partTabs(parts)
         if let part = selectedPart {
           LazyVStack(alignment: .leading, spacing: 0) {
@@ -58,8 +63,13 @@ struct ReadListPartsView<FullList: View>: View {
       }
     }
     .animation(.easeInOut(duration: 0.2), value: selectedPartId)
-    .task(id: "\(readListId)|\(browseOpts.ratingFilter.rawValue)") {
+    .task(id: readListId) {
+      ratingFilter = ComicRatingFilter.stored(for: readListId)
       await load()
+    }
+    .onChange(of: ratingFilter) { _, filter in
+      ComicRatingFilter.store(filter, for: readListId)
+      Task { await load() }
     }
   }
 
@@ -113,7 +123,11 @@ struct ReadListPartsView<FullList: View>: View {
         readListId: readListId,
         page: 0,
         size: 2000,
-        browseOpts: browseOpts,
+        browseOpts: {
+          var options = ReadListBookBrowseOptions()
+          options.ratingFilter = ratingFilter
+          return options
+        }(),
         libraryIds: nil
       )
       let found = ReadListPart.split(page.content)

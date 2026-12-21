@@ -210,7 +210,8 @@ extension DatabaseOperator {
             let book = resolveReadListContinuation(
               bookIds: bookIds,
               bookById: bookById,
-              lastReadBookId: state.lastReadBookId
+              lastReadBookId: state.lastReadBookId,
+              skipsLowRated: AppConfig.skipsLowRated(readListId: state.readListId)
             )
           else { continue }
           let booksRead = bookIds.filter { bookId in
@@ -281,12 +282,19 @@ extension DatabaseOperator {
   nonisolated private func resolveReadListContinuation(
     bookIds: [String],
     bookById: [String: KomgaBook],
-    lastReadBookId: String
+    lastReadBookId: String,
+    skipsLowRated: Bool = false
   ) -> KomgaBook? {
     guard !bookIds.isEmpty else { return nil }
     let statuses = bookIds.map { bookId -> Int in
       guard let book = bookById[bookId] else { return 0 }
-      return readingStatus(progressCompleted: book.progressCompleted, progressPage: book.progressPage)
+      let status = readingStatus(progressCompleted: book.progressCompleted, progressPage: book.progressPage)
+      // A list set to skip D and optional comics never continues with an unread one (-1 matches no search);
+      // one already started still resumes.
+      if skipsLowRated, status == 0, ComicRating(tags: book.metadata?.tags)?.isSkippable == true {
+        return -1
+      }
+      return status
     }
     let lastReadIndex = bookIds.firstIndex(of: lastReadBookId)
 

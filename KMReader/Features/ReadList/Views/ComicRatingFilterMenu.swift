@@ -25,6 +25,8 @@ struct ComicRatingFilterMenu: View {
         var ids = Set(skippingListIds.split(separator: ",").map(String.init))
         if isOn { ids.insert(readListId) } else { ids.remove(readListId) }
         skippingListIds = ids.sorted().joined(separator: ",")
+        // The list's "Up next" (home banner, Continue) follows the switch at once.
+        Task { _ = await ReadListReadingService.shared.refreshSnapshot() }
       }
     )
   }

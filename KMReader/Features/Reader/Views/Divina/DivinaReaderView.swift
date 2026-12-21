@@ -432,7 +432,12 @@ struct DivinaReaderView: View {
   }
 
   private var pageTurnAnimationDuration: Double {
-    animateTapTurns ? 0.3 : 0
+    #if os(macOS)
+      // One slide time for every turn: swipes, taps and arrow keys.
+      animateTapTurns ? AppConfig.trackpadSwipeSlideDuration : 0
+    #else
+      animateTapTurns ? 0.3 : 0
+    #endif
   }
 
   private var isPresentingModalSheet: Bool {

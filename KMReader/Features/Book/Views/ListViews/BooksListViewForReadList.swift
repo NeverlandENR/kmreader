@@ -112,7 +112,15 @@ struct BooksListViewForReadList: View {
     .task(id: readListId) {
       guard loadedReadListId != readListId else { return }
       loadedReadListId = readListId
+      let ratingFilter = ComicRatingFilter.stored(for: readListId)
+      if browseOpts.ratingFilter != ratingFilter {
+        browseOpts.ratingFilter = ratingFilter  // reloads through onChange(of: browseOpts)
+        return
+      }
       await refreshBooks()
+    }
+    .onChange(of: browseOpts.ratingFilter) { _, filter in
+      ComicRatingFilter.store(filter, for: readListId)
     }
     .onChange(of: browseOpts) {
       Task {

@@ -21,6 +21,21 @@ nonisolated enum ComicRatingFilter: String, CaseIterable, Identifiable, Sendable
     }
   }
 
+  private static let storageKey = "readListRatingFilters"
+
+  /// Each list keeps its own rating filter (the rest of the list filters are shared): a list without
+  /// ratings would otherwise open empty after a rated one was filtered.
+  static func stored(for readListId: String) -> ComicRatingFilter {
+    let all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: String] ?? [:]
+    return all[readListId].flatMap(ComicRatingFilter.init(rawValue:)) ?? .all
+  }
+
+  static func store(_ filter: ComicRatingFilter, for readListId: String) {
+    var all = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: String] ?? [:]
+    all[readListId] = filter == .all ? nil : filter.rawValue
+    UserDefaults.standard.set(all, forKey: storageKey)
+  }
+
   var isActive: Bool {
     self != .all
   }
