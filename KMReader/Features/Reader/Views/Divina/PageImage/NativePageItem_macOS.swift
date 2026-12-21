@@ -37,6 +37,10 @@
     private let logger = AppLogger(.reader)
     private var analysisSourceImage: NSImage?
     private var heightConstraint: NSLayoutConstraint?
+    /// The zoom sharpener's patch: a sharper copy of part of the page, laid exactly over it.
+    private let sharpenedView = NSImageView()
+    private var sharpenedRegion: CGRect?
+    private(set) var sharpenedKey: String?
 
     init() {
       super.init(frame: .zero)
@@ -58,6 +62,7 @@
     }
 
     func prepareForDismantle() {
+      clearSharpenedPatch()
       clearAnalysis()
       updateContextMenu(menu: nil)
       translationButton.isHidden = true
@@ -261,6 +266,9 @@
       displayMode: PageDisplayMode,
       targetHeight: CGFloat
     ) {
+      if currentData?.pageID != data.pageID || currentData?.splitMode != data.splitMode {
+        clearSharpenedPatch()
+      }
       self.currentData = data
       self.readerViewModel = viewModel
       self.readingDirection = readingDirection
@@ -363,6 +371,60 @@
     }
 
     /// The drawn page in this view's coordinates; nil while no image is shown.
+    /// The page as shown (cropped, split, rotated), for the zoom sharpener.
+    var sharpenSource: CGImage? {
+      guard !imageView.isHidden else { return nil }  // animated pages play in their own layer
+      return imageView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    var sharpenPageID: ReaderPageID? {
+      currentData?.pageID
+    }
+
+    /// Lays `image`, a sharper copy of `region` (page pixels, top-left origin), over that part of the page.
+    func showSharpenedPatch(_ image: CGImage, region: CGRect, key: String) {
+      if sharpenedView.superview == nil {
+        sharpenedView.imageScaling = .scaleAxesIndependently
+        sharpenedView.wantsLayer = true
+        addSubview(sharpenedView, positioned: .above, relativeTo: imageView)
+      }
+      let fresh = sharpenedKey == nil
+      sharpenedRegion = region
+      sharpenedKey = key
+      sharpenedView.image = NSImage(cgImage: image, size: .zero)
+      positionSharpenedPatch()
+      sharpenedView.isHidden = false
+      if fresh {
+        sharpenedView.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { context in
+          context.duration = 0.18
+          sharpenedView.animator().alphaValue = 1
+        }
+      }
+    }
+
+    func clearSharpenedPatch() {
+      sharpenedKey = nil
+      sharpenedRegion = nil
+      sharpenedView.image = nil
+      sharpenedView.isHidden = true
+    }
+
+    private func positionSharpenedPatch() {
+      guard let region = sharpenedRegion, let image = imageView.image,
+        let pixels = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+      else { return }
+      let frame = imageView.frame
+      let scaleX = frame.width / CGFloat(pixels.width)
+      let scaleY = frame.height / CGFloat(pixels.height)
+      sharpenedView.frame = CGRect(
+        x: frame.minX + region.minX * scaleX,
+        y: frame.maxY - region.maxY * scaleY,
+        width: region.width * scaleX,
+        height: region.height * scaleY
+      )
+    }
+
     var displayedImageFrame: CGRect? {
       guard imageView.image != nil, !imageView.isHidden, !isHidden else { return nil }
       return imageView.convert(imageView.bounds, to: self)
@@ -576,6 +638,7 @@
 
       let imgFrame = NSRect(x: xOffset, y: yOffset, width: actualImageWidth, height: actualImageHeight)
       imageView.frame = imgFrame
+      positionSharpenedPatch()
       sepiaOverlayView.frame = imgFrame
       animatedInlineContainer.frame = imgFrame
       overlayView.frame = imgFrame

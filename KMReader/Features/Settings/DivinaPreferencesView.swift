@@ -28,6 +28,7 @@ struct DivinaPreferencesView: View {
   @AppStorage("pageTransitionStyle") private var pageTransitionStyle: PageTransitionStyle = .cover
   @AppStorage("doubleTapZoomScale") private var doubleTapZoomScale: Double = 3.0
   @AppStorage("doubleTapZoomMode") private var doubleTapZoomMode: DoubleTapZoomMode = .enabled
+  @AppStorage(ZoomSharpenMode.storageKey) private var zoomSharpenMode: ZoomSharpenMode = ZoomSharpenMode.defaultMode
   @AppStorage("imageUpscalingMode") private var imageUpscalingMode: ReaderImageUpscalingMode =
     AppConfig.imageUpscalingMode
   @AppStorage("imageUpscaleAutoTriggerScale") private var imageUpscaleAutoTriggerScale: Double =
@@ -405,6 +406,22 @@ struct DivinaPreferencesView: View {
               .font(.caption)
               .foregroundColor(.secondary)
           }
+
+          #if os(macOS)
+            VStack(alignment: .leading, spacing: 8) {
+              Picker("Sharpen When Zoomed", selection: $zoomSharpenMode) {
+                ForEach(ZoomSharpenMode.allCases) { mode in
+                  Text(mode.displayName).tag(mode)
+                }
+              }
+              .pickerStyle(.menu)
+              Text(
+                "AI (Real-ESRGAN) redraws the part of the page you zoom into, a moment after you stop moving. Fast suits most comics; Detailed is slower and keeps more texture."
+              )
+              .font(.caption)
+              .foregroundColor(.secondary)
+            }
+          #endif
 
           VStack(alignment: .leading, spacing: 8) {
             Picker("Waifu2x Mode", selection: imageUpscalingModeSelection) {

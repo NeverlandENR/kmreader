@@ -28,6 +28,9 @@
     private var isPlaybackActive = false
     private var tracksGlobalZoomState = true
     private var isUpdatingMagnification = false
+    private var sharpenTask: Task<Void, Never>?
+    /// Waits for the zoom or pan to settle before sharpening, so moving stays smooth.
+    private let sharpenDelay: Duration = .milliseconds(220)
     /// Off where the view sits on a deck that paints the reader background itself, so only
     /// the pages move when the deck slides.
     var drawsReaderBackground = true {
@@ -163,6 +166,71 @@
         name: NSScrollView.didEndLiveMagnifyNotification,
         object: scrollView
       )
+      scrollView.contentView.postsBoundsChangedNotifications = true
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(handleVisibleAreaChanged),
+        name: NSView.boundsDidChangeNotification,
+        object: scrollView.contentView
+      )
+    }
+
+    @objc private func handleVisibleAreaChanged() {
+      scheduleSharpen()
+    }
+
+    private func scheduleSharpen() {
+      sharpenTask?.cancel()
+      guard ZoomSharpenMode.current != .off,
+        scrollView.magnification > scrollView.minMagnification + 0.05
+      else {
+        if scrollView.magnification <= scrollView.minMagnification + 0.01 {
+          pageViews.forEach { $0.clearSharpenedPatch() }
+        }
+        return
+      }
+      sharpenTask = Task { @MainActor [weak self, sharpenDelay] in
+        try? await Task.sleep(for: sharpenDelay)
+        guard !Task.isCancelled else { return }
+        await self?.sharpenVisiblePages()
+      }
+    }
+
+    /// Sharpens what is on screen of each zoomed page, a little beyond its edges so a small pan stays sharp.
+    private func sharpenVisiblePages() async {
+      let mode = ZoomSharpenMode.current
+      let magnification = scrollView.magnification
+      let backing = window?.backingScaleFactor ?? 2
+      let visible = scrollView.contentView.bounds
+      for item in pageViews {
+        guard let frame = item.displayedImageFrame, let image = item.sharpenSource,
+          let pageID = item.sharpenPageID
+        else { continue }
+        let shown = item.convert(visible, from: contentStack).intersection(frame)
+        guard !shown.isEmpty, frame.width > 0, frame.height > 0 else { continue }
+        let density = frame.width * magnification * backing / CGFloat(image.width)
+        guard density > 1.15 else { continue }  // the page's own pixels are already sharp enough
+
+        let pixelsX = CGFloat(image.width) / frame.width
+        let pixelsY = CGFloat(image.height) / frame.height
+        var region = CGRect(
+          x: (shown.minX - frame.minX) * pixelsX,
+          y: (frame.maxY - shown.maxY) * pixelsY,
+          width: shown.width * pixelsX,
+          height: shown.height * pixelsY
+        )
+        region = region.insetBy(dx: -region.width * 0.08, dy: -region.height * 0.08)
+          .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        guard region.width >= 16, region.height >= 16 else { continue }
+
+        let key = "\(pageID)|\(mode.rawValue)|\(Int(region.minX / 32)),\(Int(region.minY / 32)),"
+          + "\(Int(region.width / 32)),\(Int(region.height / 32))|\(Int(density * 4))"
+        guard item.sharpenedKey != key else { continue }
+        guard let sharp = await ZoomSharpener.shared.sharpen(image, region: region, density: density, mode: mode)
+        else { continue }
+        guard !Task.isCancelled, item.sharpenPageID == pageID else { return }
+        item.showSharpenedPatch(sharp, region: region, key: key)
+      }
     }
 
     deinit {
@@ -209,6 +277,8 @@
     }
 
     private func resetMagnification() {
+      sharpenTask?.cancel()
+      pageViews.forEach { $0.clearSharpenedPatch() }
       isUpdatingMagnification = true
       scrollView.magnification = scrollView.minMagnification
       scrollView.contentView.bounds.origin = .zero
@@ -220,6 +290,7 @@
     }
 
     @objc private func handleMagnificationEnded() {
+      scheduleSharpen()
       guard tracksGlobalZoomState else { return }
       guard !isUpdatingMagnification else { return }
       guard let viewModel else { return }
