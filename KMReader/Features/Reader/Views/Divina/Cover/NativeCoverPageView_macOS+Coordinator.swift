@@ -862,7 +862,7 @@
           slotView.layer?.shadowOpacity = Float(shadow.opacity)
           slotView.layer?.shadowRadius = shadow.radius
           slotView.layer?.shadowOffset = CGSize(width: shadow.x, height: shadow.y)
-          slotView.layer?.shadowPath = CGPath(rect: slotView.bounds, transform: nil)
+          slotView.layer?.shadowPath = CGPath(rect: slotView.shadowRect, transform: nil)
         }
       }
 

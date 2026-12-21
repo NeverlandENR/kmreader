@@ -28,6 +28,11 @@
     private var isPlaybackActive = false
     private var tracksGlobalZoomState = true
     private var isUpdatingMagnification = false
+    /// Off where the view sits on a deck that paints the reader background itself, so only
+    /// the pages move when the deck slides.
+    var drawsReaderBackground = true {
+      didSet { applyBackground(NSColor(renderConfig.readerBackground.color)) }
+    }
 
     override init(frame frameRect: NSRect) {
       super.init(frame: frameRect)
@@ -74,9 +79,7 @@
         resetMagnification()
       }
 
-      wantsLayer = true
-      layer?.backgroundColor = NSColor(renderConfig.readerBackground.color).cgColor
-      scrollView.backgroundColor = NSColor(renderConfig.readerBackground.color)
+      applyBackground(NSColor(renderConfig.readerBackground.color))
       contentStack.userInterfaceLayoutDirection =
         readingDirection == .rtl ? .rightToLeft : .leftToRight
 
@@ -105,12 +108,26 @@
       isPlaybackActive = false
       tracksGlobalZoomState = true
       if let backgroundColor {
-        wantsLayer = true
-        layer?.backgroundColor = backgroundColor.cgColor
-        scrollView.backgroundColor = backgroundColor
+        applyBackground(backgroundColor)
       }
       pageViews.forEach { $0.prepareForDismantle() }
       resetMagnification()
+    }
+
+    /// The union of the drawn pages in `view`'s coordinates; nil while none is shown.
+    func displayedPagesFrame(in view: NSView) -> CGRect? {
+      let frames = pageViews.compactMap { item in
+        item.displayedImageFrame.map { item.convert($0, to: view) }
+      }
+      guard let first = frames.first else { return nil }
+      return frames.dropFirst().reduce(first) { $0.union($1) }
+    }
+
+    private func applyBackground(_ color: NSColor) {
+      wantsLayer = true
+      layer?.backgroundColor = drawsReaderBackground ? color.cgColor : NSColor.clear.cgColor
+      scrollView.backgroundColor = color
+      scrollView.drawsBackground = drawsReaderBackground
     }
 
     private func setupUI() {
@@ -122,8 +139,7 @@
       scrollView.allowsMagnification = true
       scrollView.minMagnification = 1.0
       scrollView.maxMagnification = 8.0
-      scrollView.backgroundColor = NSColor(renderConfig.readerBackground.color)
-      scrollView.drawsBackground = true
+      applyBackground(NSColor(renderConfig.readerBackground.color))
       addSubview(scrollView)
 
       contentStack.orientation = .horizontal

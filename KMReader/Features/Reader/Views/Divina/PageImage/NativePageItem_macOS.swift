@@ -362,6 +362,12 @@
       readerViewModel?.handleMangaTranslationButtonTap(for: data.pageID, splitMode: data.splitMode)
     }
 
+    /// The drawn page in this view's coordinates; nil while no image is shown.
+    var displayedImageFrame: CGRect? {
+      guard imageView.image != nil, !imageView.isHidden, !isHidden else { return nil }
+      return imageView.convert(imageView.bounds, to: self)
+    }
+
     private func updateShadowAppearance() {
       let shadowOpacity: Float = showPageShadow && imageView.image != nil ? 0.25 : 0
       imageView.layer?.shadowOpacity = shadowOpacity

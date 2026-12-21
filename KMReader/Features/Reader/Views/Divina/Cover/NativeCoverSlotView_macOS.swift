@@ -45,6 +45,12 @@
       representedItem
     }
 
+    /// What casts the slot's shadow: the drawn pages, or the whole slot for the end page.
+    var shadowRect: CGRect {
+      guard representedItem?.isEnd != true else { return bounds }
+      return pageContentView.displayedPagesFrame(in: self) ?? .zero
+    }
+
     override init(frame frameRect: NSRect) {
       super.init(frame: frameRect)
       setupUI()
@@ -135,6 +141,9 @@
       wantsLayer = true
       isHidden = true
 
+      // The container paints the reader background; a page slot stays clear around its pages
+      // so a sliding page moves alone instead of on a background-colored sheet.
+      pageContentView.drawsReaderBackground = false
       pageContentView.translatesAutoresizingMaskIntoConstraints = false
       addSubview(pageContentView)
 
@@ -168,7 +177,8 @@
       }
 
       wantsLayer = true
-      layer?.backgroundColor = NSColor(renderConfig.readerBackground.color).cgColor
+      layer?.backgroundColor =
+        representedItem.isEnd ? NSColor(renderConfig.readerBackground.color).cgColor : NSColor.clear.cgColor
 
       if case .end(let id) = representedItem {
         pageContentView.isHidden = true
