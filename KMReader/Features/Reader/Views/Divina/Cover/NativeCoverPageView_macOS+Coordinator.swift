@@ -855,7 +855,7 @@
 
         for (slotIndex, slotView) in containerView.slotViews.enumerated() {
           let renderState = slotRenderState(for: slotIndex)
-          let offset = renderState.isMoving ? dragOffset : 0
+          let offset = renderState.isMoving ? dragOffset : carouselOffset(for: slotIndex)
           let shadow = pageShadow(for: offset, isElevated: renderState.isElevated)
           let frame = shiftedFrame(for: containerView.bounds, offset: offset)
 
@@ -877,6 +877,29 @@
           slotView.layer?.shadowOffset = CGSize(width: shadow.x, height: shadow.y)
           slotView.layer?.shadowPath = CGPath(rect: slotView.shadowRect, transform: nil)
         }
+      }
+
+      /// Pages move like a carousel: the page a turn brings in rides beside the moving one and enters
+      /// from the screen's edge, instead of waiting underneath. Forward, the next page follows the
+      /// current one out; backward, the current page is pushed out ahead of the previous one.
+      private func carouselOffset(for slotIndex: Int) -> CGFloat {
+        guard !isFadeTransition, let transitionDirection else { return 0 }
+        let extent = primaryExtent
+        if transitionDirection == 1, slotIndex == deckState.middleSlotIndex {
+          let side: CGFloat
+          if dragOffset < 0 {
+            side = 1
+          } else if dragOffset > 0 {
+            side = -1
+          } else {
+            side = parent.mode.isRTL ? -1 : 1
+          }
+          return dragOffset + side * extent
+        }
+        if transitionDirection == -1, slotIndex == deckState.frontSlotIndex {
+          return dragOffset + (dragOffset < 0 ? extent : -extent)
+        }
+        return 0
       }
 
       private func shiftedFrame(for bounds: CGRect, offset: CGFloat) -> CGRect {
