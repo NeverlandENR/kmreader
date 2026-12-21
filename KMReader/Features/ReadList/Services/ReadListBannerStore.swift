@@ -30,8 +30,23 @@ final class ReadListBannerStore {
     banners[readListId]
   }
 
+  @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
+
+  /// Loads in a task of its own: a view redrawn while the home screen fills in cancels its `.task`,
+  /// and that must not cancel the download with it.
   func load(readListId: String) async {
+    if let running = loading[readListId] {
+      await running.value
+      return
+    }
     if let last = checked[readListId], Date().timeIntervalSince(last) < recheckInterval { return }
+    let task = Task { await fetch(readListId: readListId) }
+    loading[readListId] = task
+    await task.value
+    loading[readListId] = nil
+  }
+
+  private func fetch(readListId: String) async {
     checked[readListId] = Date()
     guard !AppConfig.current.isLocal else { return }
     do {

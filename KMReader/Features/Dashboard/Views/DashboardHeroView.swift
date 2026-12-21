@@ -74,9 +74,10 @@ struct DashboardHeroView: View {
         shadowStyle: .none,
         contentBlurRadius: 30,
         cornerRadius: 0,
-        isTransitionSource: false
+        isTransitionSource: false,
+        preserveAspectRatioOverride: false
       )
-      .scaleEffect(1.4)
+      .scaleEffect(1.2)
       .overlay(Color.black.opacity(0.3))
     }
   }

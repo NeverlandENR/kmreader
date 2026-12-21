@@ -69,7 +69,7 @@ struct ReadListShowHeaderView<Actions: View>: View {
         .aspectRatio(contentMode: .fill)
     } else {
       ThumbnailImage(id: readList.id, type: .readlist, shadowStyle: .none, contentBlurRadius: 30, cornerRadius: 0,
-        isTransitionSource: false)
+        isTransitionSource: false, preserveAspectRatioOverride: false)
         .scaleEffect(1.5)
         .overlay(Color.black.opacity(0.3))
     }
