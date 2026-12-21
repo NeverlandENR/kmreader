@@ -55,16 +55,25 @@
           handleZoomedTrackpadSwipe(update)
           return
         }
+        let speed = CGFloat(AppConfig.trackpadSwipeSpeed)
         switch update {
         case .changed(let translation):
           guard isTrackpadDragging || !isAnimatingTransition, !isPointerPanning else { return }
           isTrackpadDragging = true
-          handlePanChanged(translation: translation)
+          handlePanChanged(translation: scaled(translation, by: speed))
         case .ended(let translation, let velocity):
           guard isTrackpadDragging else { return }
           isTrackpadDragging = false
-          handlePanEnded(translation: translation, velocity: velocity)
+          handlePanEnded(
+            translation: scaled(translation, by: speed),
+            velocity: scaled(velocity, by: speed),
+            commitDistanceRatio: CGFloat(AppConfig.trackpadSwipeTurnRatio)
+          )
         }
+      }
+
+      private func scaled(_ point: NSPoint, by factor: CGFloat) -> NSPoint {
+        NSPoint(x: point.x * factor, y: point.y * factor)
       }
 
       private func handleZoomedTrackpadSwipe(_ update: TrackpadDragTracker.Update) {
@@ -296,7 +305,7 @@
       }
 
       private var gestureTransitionDuration: Double {
-        TransitionMetrics.gestureAnimationDuration
+        AppConfig.trackpadSwipeSlideDuration
       }
 
       private var primaryExtent: CGFloat {
@@ -456,7 +465,11 @@
         updateSlotLayout()
       }
 
-      private func handlePanEnded(translation: NSPoint, velocity: NSPoint) {
+      private func handlePanEnded(
+        translation: NSPoint,
+        velocity: NSPoint,
+        commitDistanceRatio: CGFloat = TransitionMetrics.commitDistanceRatio
+      ) {
         guard !parent.viewModel.isZoomed else {
           resetDragStateImmediately()
           return
@@ -479,7 +492,7 @@
         let primary = primaryTranslation(from: translation)
         let primaryVelocity = primaryVelocity(from: velocity)
         let shouldCommit =
-          abs(primary) > primaryExtent * TransitionMetrics.commitDistanceRatio
+          abs(primary) > primaryExtent * commitDistanceRatio
           || abs(primaryVelocity) > TransitionMetrics.commitVelocityThreshold
 
         if shouldCommit {

@@ -1102,6 +1102,33 @@ enum AppConfig {
     }
   }
 
+  static let trackpadSwipeSpeedDefault = 1.0
+  static let trackpadSwipeTurnRatioDefault = 0.18
+  static let trackpadSwipeSlideDurationDefault = 0.3
+
+  /// How far a page moves per unit of finger travel in a two-finger trackpad swipe (macOS).
+  static nonisolated var trackpadSwipeSpeed: Double {
+    get { storedDouble("trackpadSwipeSpeed", default: trackpadSwipeSpeedDefault, in: 0.5...2.5) }
+    set { UserDefaults.standard.set(min(max(newValue, 0.5), 2.5), forKey: "trackpadSwipeSpeed") }
+  }
+
+  /// The share of the page a trackpad swipe must drag before release turns the page (macOS).
+  static nonisolated var trackpadSwipeTurnRatio: Double {
+    get { storedDouble("trackpadSwipeTurnRatio", default: trackpadSwipeTurnRatioDefault, in: 0.05...0.5) }
+    set { UserDefaults.standard.set(min(max(newValue, 0.05), 0.5), forKey: "trackpadSwipeTurnRatio") }
+  }
+
+  /// Seconds a dragged page takes to finish turning or spring back after release (macOS).
+  static nonisolated var trackpadSwipeSlideDuration: Double {
+    get { storedDouble("trackpadSwipeSlideDuration", default: trackpadSwipeSlideDurationDefault, in: 0.1...0.6) }
+    set { UserDefaults.standard.set(min(max(newValue, 0.1), 0.6), forKey: "trackpadSwipeSlideDuration") }
+  }
+
+  private static nonisolated func storedDouble(_ key: String, default value: Double, in range: ClosedRange<Double>) -> Double {
+    guard UserDefaults.standard.object(forKey: key) != nil else { return value }
+    return min(max(UserDefaults.standard.double(forKey: key), range.lowerBound), range.upperBound)
+  }
+
   static nonisolated var divinaPageBorderCropMode: ReaderPageBorderCropMode {
     get {
       if let stored = UserDefaults.standard.string(forKey: "divinaPageBorderCropMode"),

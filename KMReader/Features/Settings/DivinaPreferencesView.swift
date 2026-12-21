@@ -7,6 +7,11 @@ import SwiftUI
 
 struct DivinaPreferencesView: View {
   @AppStorage("showTapZoneHints") private var showTapZoneHints: Bool = true
+  @AppStorage("trackpadSwipeSpeed") private var trackpadSwipeSpeed: Double = AppConfig.trackpadSwipeSpeedDefault
+  @AppStorage("trackpadSwipeTurnRatio") private var trackpadSwipeTurnRatio: Double =
+    AppConfig.trackpadSwipeTurnRatioDefault
+  @AppStorage("trackpadSwipeSlideDuration") private var trackpadSwipeSlideDuration: Double =
+    AppConfig.trackpadSwipeSlideDurationDefault
   @AppStorage("tapZoneMode") private var tapZoneMode: TapZoneMode = .defaultLayout
   @AppStorage("tapZoneInversionMode") private var tapZoneInversionMode: TapZoneInversionMode = .auto
   @AppStorage("readerBackground") private var readerBackground: ReaderBackground = .system
@@ -449,6 +454,45 @@ struct DivinaPreferencesView: View {
       #endif
 
       #if os(macOS)
+        Section(header: Text("Trackpad Swipe")) {
+          VStack(alignment: .leading, spacing: 8) {
+            HStack {
+              Text("Swipe Speed")
+              Spacer()
+              Text(String(format: "%.1fx", trackpadSwipeSpeed))
+                .foregroundColor(.secondary)
+            }
+            Slider(value: $trackpadSwipeSpeed, in: 0.5...2.5, step: 0.1)
+            Text("How far the page moves for each bit of finger movement.")
+              .font(.caption)
+              .foregroundColor(.secondary)
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            HStack {
+              Text("Turn Page After")
+              Spacer()
+              Text(String(format: "%.0f%%", trackpadSwipeTurnRatio * 100))
+                .foregroundColor(.secondary)
+            }
+            Slider(value: $trackpadSwipeTurnRatio, in: 0.05...0.5, step: 0.01)
+            Text("How much of the page you drag before letting go turns it. A quick flick always turns.")
+              .font(.caption)
+              .foregroundColor(.secondary)
+          }
+          VStack(alignment: .leading, spacing: 8) {
+            HStack {
+              Text("Page Slide Time")
+              Spacer()
+              Text(String(format: "%.2fs", trackpadSwipeSlideDuration))
+                .foregroundColor(.secondary)
+            }
+            Slider(value: $trackpadSwipeSlideDuration, in: 0.1...0.6, step: 0.05)
+            Text("How long the page takes to finish turning or slide back after you let go.")
+              .font(.caption)
+              .foregroundColor(.secondary)
+          }
+        }
+
         Section(header: Text("Gestures")) {
           Picker("Long Press Action", selection: $readerLongPressAction) {
             ForEach([ReaderLongPressAction.contextMenu, .disabled]) { action in
