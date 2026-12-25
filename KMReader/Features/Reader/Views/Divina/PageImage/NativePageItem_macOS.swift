@@ -10,6 +10,7 @@
     private let animatedImageController = AnimatedImagePlayerController()
     private let preparedImageCache = PreparedReaderPageImageCache()
     private let pageNumberContainer = NSView()
+    private var wantsPageNumber = false
     private let pageNumberLabel = NSTextField()
     private let progressIndicator = NSProgressIndicator()
     private let errorLabel = NSTextField()
@@ -300,11 +301,14 @@
       if hasDisplayableImage, showPageNumber {
         if let displayedPageNumber = viewModel.displayPageNumber(for: data.pageID) {
           pageNumberLabel.stringValue = "\(displayedPageNumber)"
-          pageNumberContainer.isHidden = false
+          wantsPageNumber = true
         } else {
-          pageNumberContainer.isHidden = true
+          wantsPageNumber = false
         }
       } else {
+        wantsPageNumber = false
+      }
+      if !wantsPageNumber {
         pageNumberContainer.isHidden = true
       }
 
@@ -660,27 +664,40 @@
         height: MangaTranslationButtonMetrics.size
       )
 
-      let topY = yOffset + actualImageHeight - 36
+      positionPageNumber(beside: imgFrame)
+    }
 
-      if let alignment = currentData?.alignment {
-        let isLeft: Bool
-        if alignment == .center {
-          isLeft = isRTL
-        } else {
-          if alignment == .trailing {
-            isLeft = !isRTL
-          } else {
-            isLeft = isRTL
-          }
-        }
-
-        if isLeft {
-          pageNumberContainer.setFrameOrigin(NSPoint(x: xOffset + 12, y: topY))
-        } else {
-          pageNumberContainer.setFrameOrigin(
-            NSPoint(x: xOffset + actualImageWidth - pageNumberContainer.bounds.width - 12, y: topY))
-        }
+    /// The number never covers the art: it sits in the margin on the page's outer side, else in the
+    /// gap below the page, and hides when the page leaves room for neither.
+    private func positionPageNumber(beside imgFrame: NSRect) {
+      guard wantsPageNumber, let alignment = currentData?.alignment else {
+        pageNumberContainer.isHidden = true
+        return
       }
+
+      let isRTL = readingDirection == .rtl
+      let isLeft = alignment == .trailing ? !isRTL : isRTL
+      let size = pageNumberContainer.fittingSize
+      let gap: CGFloat = 8
+      let sideMargin = isLeft ? imgFrame.minX : bounds.width - imgFrame.maxX
+
+      let origin: NSPoint
+      if sideMargin >= size.width + gap * 2 {
+        origin = NSPoint(
+          x: isLeft ? imgFrame.minX - gap - size.width : imgFrame.maxX + gap,
+          y: imgFrame.maxY - size.height - 12
+        )
+      } else if imgFrame.minY >= size.height + gap * 2 {
+        origin = NSPoint(
+          x: isLeft ? imgFrame.minX + 12 : imgFrame.maxX - size.width - 12,
+          y: imgFrame.minY - gap - size.height
+        )
+      } else {
+        pageNumberContainer.isHidden = true
+        return
+      }
+      pageNumberContainer.setFrameOrigin(origin)
+      pageNumberContainer.isHidden = false
     }
 
     override func layout() {

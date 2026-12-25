@@ -34,6 +34,7 @@ Subsystem boundaries, ownership rules, and invariants for KMReader. `AGENTS.md` 
 
 - `ReaderPageLoadScheduler` decodes bitmaps via ImageIO under a short-edge pixel budget with zoom headroom.
 - Originals on disk are never rewritten; Share exports original pixels (`ReaderViewModel.originalPageImage`), and animated posters decode at full size.
+- On macOS the paged reader's page number sits outside the art (outer margin, else the gap below) and hides when neither has room; `NativePageItem` owns the placement.
 - Displayed-page preparation order is fixed: rotate, border-crop the whole page, then split halves. Never border-crop an individual split half.
 - `ReaderContentService` performs DIVINA I/O and returns values without writing observable state; `ReaderViewItemGenerator` is a pure algorithm. It binds its login (`instanceId` + auth method + token, the same identity `moveSession()` checks) at creation and resolves the active `InstanceSession` for that login per request, so a reader window preserved across a refused server switch works again after rollback, while switching servers or replacing the server's credentials with another account still refuses its requests.
 - `ReaderViewModel.regenerateViewState` applies generator output, restores the committed position, and only then syncs the page scheduler and manga translation; segment preloads also recapture the committed anchor after awaits.
