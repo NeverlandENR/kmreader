@@ -27,7 +27,7 @@ extension View {
           // the tint/foreground asset pair carries both appearances.
           self.buttonStyle(.glassProminent)
             .tint(Color.prominentButtonTint)
-            .foregroundStyle(Color.prominentButtonForeground)
+            .modifier(ProminentButtonForegroundModifier())
         #endif
       case .bordered:
         self.buttonStyle(.glass)
@@ -41,7 +41,7 @@ extension View {
       case .borderedProminent:
         self.buttonStyle(.borderedProminent)
           .tint(Color.prominentButtonTint)
-          .foregroundStyle(Color.prominentButtonForeground)
+          .modifier(ProminentButtonForegroundModifier())
       case .bordered:
         self.buttonStyle(.bordered)
       case .borderless:

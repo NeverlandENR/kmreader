@@ -23,7 +23,18 @@ struct DashboardHeroView: View {
   /// The banner art's shape (2560x1100 from the Comics bot), so its covers show whole.
   static let bannerAspect: CGFloat = 2560 / 1100
 
+  /// Where the covers start on the banner art, as a share of its width; the space before them is for text.
+  static let bannerArtStart: CGFloat = 0.4
+
+  private static let inset: CGFloat = 28
+
   @State private var width: CGFloat = 1000
+
+  /// Beside banner art the text ends before the covers; the blurred fallback has nothing to keep clear of.
+  private var detailsWidth: CGFloat {
+    guard banners.banner(for: continuation.readListId) != nil else { return 504 }
+    return min(max(width * Self.bannerArtStart - Self.inset - 8, 250), 504)
+  }
 
   private var heroHeight: CGFloat {
     min(max(width / Self.bannerAspect, 260), 620)
@@ -31,9 +42,10 @@ struct DashboardHeroView: View {
 
   var body: some View {
     ZStack(alignment: .bottomLeading) {
-      backdrop
-        .frame(maxWidth: .infinity)
+      // As an overlay the filled image has no say in the width; in the layout it kept the window from narrowing.
+      Color.clear
         .frame(height: heroHeight)
+        .overlay { backdrop }
         .clipped()
 
       LinearGradient(
@@ -43,8 +55,11 @@ struct DashboardHeroView: View {
       )
 
       details
-        .padding(28)
-        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: detailsWidth, alignment: .leading)
+        .padding(.leading, Self.inset)
+        .padding(.vertical, 24)
+        // The banner is dark in both appearances.
+        .environment(\.colorScheme, .dark)
     }
     .frame(height: heroHeight)
     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -83,7 +98,7 @@ struct DashboardHeroView: View {
   }
 
   private var details: some View {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: 8) {
       Text(String(localized: "Continue Your List").uppercased())
         .font(.caption.weight(.bold))
         .foregroundStyle(.white.opacity(0.7))
@@ -93,6 +108,7 @@ struct DashboardHeroView: View {
         .font(.system(size: 34, weight: .heavy))
         .foregroundStyle(.white)
         .lineLimit(2)
+        .minimumScaleFactor(0.7)
         .shadow(color: .black.opacity(0.4), radius: 6)
 
       Text(String(localized: "Up next: \(continuation.bookTitle)"))
@@ -100,11 +116,11 @@ struct DashboardHeroView: View {
         .foregroundStyle(.white.opacity(0.9))
         .lineLimit(1)
 
-      HStack(spacing: 10) {
+      VStack(alignment: .leading, spacing: 4) {
         ProgressView(value: progress)
           .tint(.white)
           .frame(maxWidth: 220)
-        ReadListContinuationProgressText(continuation: continuation)
+        ReadListContinuationProgressText(continuation: continuation, showsBookProgress: false)
           .font(.caption)
           .foregroundStyle(.white.opacity(0.75))
       }
@@ -122,8 +138,6 @@ struct DashboardHeroView: View {
           .padding(.vertical, 4)
         }
         .adaptiveButtonStyle(.borderedProminent)
-        .tint(.white)
-        .foregroundStyle(.black)
 
         NavigationLink(value: NavDestination.readListDetail(readListId: continuation.readListId)) {
           Label(String(localized: "View List"), systemImage: "list.bullet")

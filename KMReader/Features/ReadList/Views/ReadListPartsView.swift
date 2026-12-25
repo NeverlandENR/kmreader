@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// A guided reading list shown like a show's seasons: a tab per part (cut at the guide pages) and that part's
-/// comics as rows. Opens on the first part not finished. Lists without parts, and offline, keep the full list.
+/// comics as rows. Opens on the part being read, else the first not finished. Lists without parts, and offline, keep the full list.
 @MainActor
 struct ReadListPartsView<FullList: View>: View {
   let readListId: String
@@ -23,6 +23,11 @@ struct ReadListPartsView<FullList: View>: View {
 
   private var selectedPart: ReadListPart? {
     parts?.first { $0.id == selectedPartId } ?? parts?.first
+  }
+
+  /// The comic the list continues with, the same one its Continue button opens.
+  private var continuationBookId: String? {
+    ReadListReadingService.shared.continuations.first { $0.readListId == readListId }?.bookId
   }
 
   var body: some View {
@@ -66,6 +71,9 @@ struct ReadListPartsView<FullList: View>: View {
     .task(id: readListId) {
       ratingFilter = ComicRatingFilter.stored(for: readListId)
       await load()
+    }
+    .onChange(of: continuationBookId) {
+      if let partId = partBeingRead(in: parts) { selectedPartId = partId }
     }
     .onChange(of: ratingFilter) { _, filter in
       ComicRatingFilter.store(filter, for: readListId)
@@ -114,7 +122,16 @@ struct ReadListPartsView<FullList: View>: View {
       .onAppear {
         if let selected = selectedPart?.id { proxy.scrollTo(selected, anchor: .center) }
       }
+      .onChange(of: selectedPart?.id) { _, selected in
+        guard let selected else { return }
+        withAnimation(.appCurve()) { proxy.scrollTo(selected, anchor: .center) }
+      }
     }
+  }
+
+  private func partBeingRead(in parts: [ReadListPart]?) -> Int? {
+    guard let continuationBookId else { return nil }
+    return parts?.first { $0.bookIds.contains(continuationBookId) }?.id
   }
 
   private func load() async {
@@ -134,7 +151,8 @@ struct ReadListPartsView<FullList: View>: View {
       parts = found
       if loadedFor != readListId || selectedPartId == nil {
         loadedFor = readListId
-        selectedPartId = found?.first { $0.readCount < $0.comicCount }?.id ?? found?.first?.id
+        selectedPartId =
+          partBeingRead(in: found) ?? found?.first { $0.readCount < $0.comicCount }?.id ?? found?.first?.id
       }
     } catch {
       logger.debug("Parts of read list \(readListId) not loaded: \(error)")

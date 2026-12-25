@@ -10,6 +10,8 @@ import SwiftUI
 /// color come from the card.
 struct ReadListContinuationProgressText: View {
   let continuation: ReadListContinuation
+  /// Off next to a progress bar of the list, where the book's percentage reads as the bar's.
+  var showsBookProgress = true
 
   private var listProgressText: String {
     String(
@@ -21,7 +23,7 @@ struct ReadListContinuationProgressText: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      if let bookProgress = continuation.bookProgress {
+      if showsBookProgress, let bookProgress = continuation.bookProgress {
         Text(bookProgress, format: .percent.precision(.fractionLength(0)))
         Text("•")
       }

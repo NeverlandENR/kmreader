@@ -21,6 +21,27 @@ struct ReadListShowHeaderView<Actions: View>: View {
     min(max(width / DashboardHeroView.bannerAspect, 300), 560)
   }
 
+  private let inset: CGFloat = 28
+  private let posterWidth: CGFloat = 170
+  private let posterSpacing: CGFloat = 24
+
+  /// The space before the banner art's covers; nil on the blurred fallback, which has none to keep clear of.
+  private var clearWidth: CGFloat? {
+    guard banners.banner(for: readList.id) != nil else { return nil }
+    return width * DashboardHeroView.bannerArtStart - inset - 8
+  }
+
+  /// The poster gives way when it would leave the text too narrow beside the covers.
+  private var showsPoster: Bool {
+    guard let clearWidth else { return true }
+    return clearWidth - posterWidth - posterSpacing >= 260
+  }
+
+  private var infoWidth: CGFloat {
+    guard let clearWidth else { return 640 }
+    return min(showsPoster ? clearWidth - posterWidth - posterSpacing : clearWidth, 640)
+  }
+
   private var continuation: ReadListContinuation? {
     ReadListReadingService.shared.continuations.first { $0.readListId == readList.id }
   }
@@ -28,9 +49,10 @@ struct ReadListShowHeaderView<Actions: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       ZStack(alignment: .bottomLeading) {
-        backdrop
-          .frame(maxWidth: .infinity)
+        // As an overlay the filled image has no say in the width; in the layout it kept the window from narrowing.
+        Color.clear
           .frame(height: headerHeight)
+          .overlay { backdrop }
           .clipped()
 
         LinearGradient(
@@ -39,11 +61,17 @@ struct ReadListShowHeaderView<Actions: View>: View {
           endPoint: .top
         )
 
-        HStack(alignment: .bottom, spacing: 24) {
-          ThumbnailImage(id: readList.id, type: .readlist, shadowStyle: .basic, width: 170, cornerRadius: 10)
+        HStack(alignment: .bottom, spacing: posterSpacing) {
+          if showsPoster {
+            ThumbnailImage(
+              id: readList.id, type: .readlist, shadowStyle: .basic, width: posterWidth, cornerRadius: 10)
+          }
           info
+            .frame(maxWidth: infoWidth, alignment: .leading)
         }
-        .padding(28)
+        .padding(inset)
+        // The banner is dark in both appearances.
+        .environment(\.colorScheme, .dark)
       }
       .frame(height: headerHeight)
       .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -68,10 +96,12 @@ struct ReadListShowHeaderView<Actions: View>: View {
         .resizable()
         .aspectRatio(contentMode: .fill)
     } else {
-      ThumbnailImage(id: readList.id, type: .readlist, shadowStyle: .none, contentBlurRadius: 30, cornerRadius: 0,
-        isTransitionSource: false, preserveAspectRatioOverride: false)
-        .scaleEffect(1.5)
-        .overlay(Color.black.opacity(0.3))
+      ThumbnailImage(
+        id: readList.id, type: .readlist, shadowStyle: .none, contentBlurRadius: 30, cornerRadius: 0,
+        isTransitionSource: false, preserveAspectRatioOverride: false
+      )
+      .scaleEffect(1.5)
+      .overlay(Color.black.opacity(0.3))
     }
   }
 
@@ -81,6 +111,7 @@ struct ReadListShowHeaderView<Actions: View>: View {
         .font(.system(size: 32, weight: .heavy))
         .foregroundStyle(.white)
         .lineLimit(2)
+        .minimumScaleFactor(0.7)
 
       ReadListBookCountView(readList: readList)
         .foregroundStyle(.white.opacity(0.8))
@@ -91,11 +122,19 @@ struct ReadListShowHeaderView<Actions: View>: View {
           .foregroundStyle(.white.opacity(0.85))
           .lineLimit(showsFullSummary ? nil : 3)
           .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { showsFullSummary.toggle() } }
-          .frame(maxWidth: 640, alignment: .leading)
       }
 
       if let continuation {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(String(localized: "Up next: \(continuation.bookTitle)"))
+              .font(.caption.weight(.semibold))
+              .lineLimit(1)
+            ReadListContinuationProgressText(continuation: continuation, showsBookProgress: false)
+              .font(.caption2)
+          }
+          .foregroundStyle(.white.opacity(0.85))
+
           Button {
             readerActions.open(continuation: continuation)
           } label: {
@@ -108,17 +147,6 @@ struct ReadListShowHeaderView<Actions: View>: View {
             .padding(.vertical, 4)
           }
           .adaptiveButtonStyle(.borderedProminent)
-          .tint(.white)
-          .foregroundStyle(.black)
-
-          VStack(alignment: .leading, spacing: 2) {
-            Text(String(localized: "Up next: \(continuation.bookTitle)"))
-              .font(.caption.weight(.semibold))
-              .lineLimit(1)
-            ReadListContinuationProgressText(continuation: continuation)
-              .font(.caption2)
-          }
-          .foregroundStyle(.white.opacity(0.85))
         }
         .padding(.top, 4)
       }
