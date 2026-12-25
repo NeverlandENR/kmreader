@@ -24,27 +24,7 @@
       let container = CoverEpubContainerViewController()
       container.coordinator = context.coordinator
       context.coordinator.containerViewController = container
-
-      let initialChapterIndex = viewModel.currentChapterIndex
-      let initialPageCount = viewModel.chapterPageCount(at: initialChapterIndex) ?? 1
-      let initialPageIndex = max(0, min(viewModel.currentPageIndex, initialPageCount - 1))
-
-      if let initialVC = context.coordinator.makeChapterViewController(
-        chapterIndex: initialChapterIndex,
-        subPageIndex: initialPageIndex
-      ) {
-        context.coordinator.installDeck(
-          around: initialVC,
-          chapterIndex: initialChapterIndex,
-          subPageIndex: initialPageIndex
-        )
-        context.coordinator.commitLocation(
-          chapterIndex: initialChapterIndex,
-          pageIndex: initialPageIndex,
-          notify: false
-        )
-      }
-
+      context.coordinator.installInitialLocation()
       return container
     }
 
@@ -53,28 +33,8 @@
       context.coordinator.containerViewController = container
       defer { context.coordinator.hasCompletedInitialUpdate = true }
 
-      let initialChapterIndex = viewModel.currentChapterIndex
-      let initialPageCount = viewModel.chapterPageCount(at: initialChapterIndex) ?? 1
-      let initialPageIndex = max(0, min(viewModel.currentPageIndex, initialPageCount - 1))
-
-      if context.coordinator.currentController == nil,
-        initialChapterIndex >= 0,
-        initialChapterIndex < viewModel.chapterCount,
-        let initialVC = context.coordinator.makeChapterViewController(
-          chapterIndex: initialChapterIndex,
-          subPageIndex: initialPageIndex
-        )
-      {
-        context.coordinator.installDeck(
-          around: initialVC,
-          chapterIndex: initialChapterIndex,
-          subPageIndex: initialPageIndex
-        )
-        context.coordinator.commitLocation(
-          chapterIndex: initialChapterIndex,
-          pageIndex: initialPageIndex,
-          notify: false
-        )
+      if context.coordinator.currentController == nil {
+        context.coordinator.installInitialLocation()
       }
 
       context.coordinator.navigateToPendingTarget()
@@ -224,6 +184,22 @@
           else { return }
           self.prefetchedImageTarget = target
         }
+      }
+
+      // MARK: - Installation
+
+      // While the book is loading, the saved position is not known yet. Hosts
+      // made then already carry the navigation it arrives with, so they would
+      // ignore it and stay at the start of their chapter.
+      func installInitialLocation() {
+        let chapterIndex = parent.viewModel.currentChapterIndex
+        let pageCount = parent.viewModel.chapterPageCount(at: chapterIndex) ?? 1
+        let pageIndex = max(0, min(parent.viewModel.currentPageIndex, pageCount - 1))
+        guard !parent.viewModel.isLoading,
+          let controller = makeChapterViewController(chapterIndex: chapterIndex, subPageIndex: pageIndex)
+        else { return }
+        installDeck(around: controller, chapterIndex: chapterIndex, subPageIndex: pageIndex)
+        commitLocation(chapterIndex: chapterIndex, pageIndex: pageIndex, notify: false)
       }
 
       // MARK: - Chapter hosts
@@ -1023,15 +999,19 @@
           return
         }
 
+        let shouldCommit =
+          abs(translation.x) > viewWidth * Metrics.commitDistanceRatio
+          || abs(velocity.x) > Metrics.commitVelocityThreshold
+
         if session != nil {
-          let shouldCommit =
-            abs(translation.x) > viewWidth * Metrics.commitDistanceRatio
-            || abs(velocity.x) > Metrics.commitVelocityThreshold
           settleSession(commit: shouldCommit, animated: true)
           return
         }
 
-        if abs(rubberOffset) > Metrics.boundaryFeedbackMinimumOffset {
+        let openedEndPage =
+          shouldCommit && pageTurnDirectionOffset(for: translation.x) == 1 && isAtLastPage()
+          && openEndPage()
+        if !openedEndPage, abs(rubberOffset) > Metrics.boundaryFeedbackMinimumOffset {
           // A rubber-banded drag with no page to land on is a boundary hit.
           HapticFeedback.light()
         }
@@ -1176,7 +1156,7 @@
           guard let self, let step = self.parent.viewModel.pageTurnStep(for: action) else { return }
           if step > 0 {
             if self.isAtLastPage() {
-              self.parent.onEndReached()
+              self.openEndPage()
             } else {
               self.parent.viewModel.goToNextPage()
             }
@@ -1232,6 +1212,20 @@
         let storedCount = parent.viewModel.chapterPageCount(at: lastChapterIndex) ?? 1
         let pageCount = max(storedCount, current.totalPagesInChapter)
         return currentPageIndex >= pageCount - 1
+      }
+
+      /// Until its layout is done, the last chapter counts as a single page, so
+      /// ending the book there would mark it as finished too early. A pending
+      /// navigation must land first as well, or saving the finished state is
+      /// rejected while the request is still in flight.
+      @discardableResult
+      private func openEndPage() -> Bool {
+        // A failed layout also reports a page count, so require real content.
+        guard currentController?.layout.isContent == true,
+          parent.viewModel.navigationRequest == nil
+        else { return false }
+        parent.onEndReached()
+        return true
       }
 
       // MARK: - UIGestureRecognizerDelegate

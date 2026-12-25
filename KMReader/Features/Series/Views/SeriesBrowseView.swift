@@ -13,6 +13,7 @@ struct SeriesBrowseView: View {
   @Binding var showFilterSheet: Bool
   @Binding var showSavedFilters: Bool
   @Bindable var selection: BatchSelectionModel
+  let authViewModel: AuthViewModel
 
   @AppStorage("seriesBrowseOptions") private var storedBrowseOpts: SeriesBrowseOptions = SeriesBrowseOptions()
   @AppStorage("seriesBrowseLayout") private var browseLayout: BrowseLayoutMode = .grid
@@ -34,7 +35,7 @@ struct SeriesBrowseView: View {
 
   /// kmweb parity: Select All covers the currently loaded page window.
   private var loadedSeriesIds: [String] {
-    viewModel.pagination.items.map(\.id)
+    viewModel.pagination.currentItems.map(\.id)
   }
 
   var body: some View {
@@ -73,7 +74,7 @@ struct SeriesBrowseView: View {
       )
     }
     .task(id: initializationKey) {
-      guard initializedKey != initializationKey else { return }
+      guard authViewModel.hasSettledInstance, initializedKey != initializationKey else { return }
 
       // Replaced scopes must not keep acting on items hidden by the new query.
       selection.clearSelection()
@@ -85,14 +86,20 @@ struct SeriesBrowseView: View {
         browseOpts = storedBrowseOpts
       }
       initializedKey = initializationKey
-      await loadSeries(refresh: true)
+      // Not awaited: leaving the page cancels `.task`.
+      Task {
+        await loadSeries(refresh: true)
+      }
     }
     .onChange(of: loadedSeriesIds, initial: true) { _, ids in
       selection.candidateIds = ids
     }
     .onChange(of: selection.reloadID) { _, _ in
       Task {
-        await loadSeries(refresh: true)
+        let loadID = viewModel.pagination.loadID
+        await viewModel.waitForActiveLoad()
+        guard viewModel.pagination.loadID == loadID else { return }
+        await viewModel.revalidateBrowse()
       }
     }
     .onChange(of: refreshTrigger) { _, _ in
@@ -103,6 +110,7 @@ struct SeriesBrowseView: View {
     }
     .onChange(of: browseOpts) { oldValue, newValue in
       if oldValue != newValue {
+        selection.clearSelection()
         if metadataFilter == nil {
           storedBrowseOpts = newValue
         }
@@ -123,11 +131,9 @@ struct SeriesBrowseView: View {
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .seriesProjectionDidChange)) { notification in
-      guard effectiveBrowseOpts.downloadFilter != .all,
-        ContentProjectionNotifier.changeReasons(from: notification).contains(.downloadStatus)
-      else { return }
+      let reasons = ContentProjectionNotifier.changeReasons(from: notification)
       Task {
-        await viewModel.revalidateBrowseSeries()
+        await viewModel.revalidateBrowseSeries(for: reasons)
       }
     }
   }

@@ -167,13 +167,14 @@ struct OneshotDetailView: View {
     }
     .task {
       guard loadedSeriesId != seriesId else { return }
-      loadedSeriesId = seriesId
       #if os(iOS) || os(macOS)
         Task {
           await KomfIntegrationStore.shared.refresh()
         }
       #endif
       await refreshOneshotData()
+      guard !Task.isCancelled else { return }
+      loadedSeriesId = seriesId
     }
     .onReceive(NotificationCenter.default.publisher(for: .bookProjectionDidChange)) {
       notification in
@@ -205,7 +206,7 @@ struct OneshotDetailView: View {
       } catch {
         if case APIError.notFound = error {
           dismiss()
-        } else if seriesItem == nil || bookItem == nil {
+        } else if seriesItem == nil || bookItem == nil, !Task.isCancelled {
           hasError = true
           ErrorManager.shared.alert(error: error)
         }
@@ -375,12 +376,9 @@ struct OneshotDetailView: View {
           return
         }
         if let series = seriesItem?.series {
-          try await SeriesDeletionService.deleteSeries(series, instanceId: current.instanceId)
+          try await SeriesDeletionService.deleteSeries(series)
         } else {
-          try await SeriesDeletionService.deleteSeries(
-            seriesId: seriesId,
-            instanceId: current.instanceId
-          )
+          try await SeriesDeletionService.deleteSeries(seriesId: seriesId)
         }
         ErrorManager.shared.notify(message: String(localized: "notification.series.deleted"))
         dismiss()

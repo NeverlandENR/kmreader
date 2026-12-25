@@ -2406,7 +2406,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アプリがバックグラウンドに移ると保護されたサーバはロックされ、戻ったときに認証を求めます。再起動後は代わりに「このデバイス上」が開きます。"
+            "value" : "アプリがバックグラウンドに移ると保護されたサーバーはロックされ、戻ったときに認証を求めます。再起動後は代わりに「このデバイス上」が開きます。"
           }
         },
         "ko" : {
@@ -2726,7 +2726,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "パスワードの确认"
+            "value" : "パスワードの確認"
           }
         },
         "ko" : {
@@ -3430,7 +3430,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "別のタイトル"
+            "value" : "別のタイトルを追加"
           }
         },
         "ko" : {
@@ -3903,6 +3903,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Komga 伺服器的 fonts 目錄下新增字體資料夾後，即可在此匯入。"
+          }
+        }
+      }
+    },
+    "Add Header" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Header"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir encabezado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un en-tête"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi intestazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘッダーを追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "헤더 추가"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить заголовок"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加请求头"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增標頭"
           }
         }
       }
@@ -6888,7 +6952,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このリーディングリストを削除しますか？この操作は元に戻せません。"
+            "value" : "この読書リストを削除しますか？この操作は元に戻せません。"
           }
         },
         "ko" : {
@@ -7080,7 +7144,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本当に Komga を停止しますか？"
+            "value" : "ログアウトしますか？"
           }
         },
         "ko" : {
@@ -18858,7 +18922,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コレクション"
+            "value" : "接続"
           }
         },
         "ko" : {
@@ -20395,7 +20459,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コレクションを削除"
+            "value" : "コレクションを作成"
           }
         },
         "ko" : {
@@ -20523,7 +20587,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読書リストを削除"
+            "value" : "読書リストを作成"
           }
         },
         "ko" : {
@@ -21444,6 +21508,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自訂字體"
+          }
+        }
+      }
+    },
+    "Custom Headers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzerdefinierte Header"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom Headers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encabezados personalizados"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En-têtes personnalisés"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intestazioni personalizzate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタムヘッダー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 지정 헤더"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательские заголовки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义请求头"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自訂標頭"
+          }
+        }
+      }
+    },
+    "Custom headers are sent only to the address they are set on, for example Cloudflare Access service token headers. Values are treated as secrets." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzerdefinierte Header werden nur an die Adresse gesendet, für die sie festgelegt wurden, z. B. Cloudflare-Access-Service-Token-Header. Werte werden als Geheimnisse behandelt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom headers are sent only to the address they are set on, for example Cloudflare Access service token headers. Values are treated as secrets."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los encabezados personalizados se envían solo a la dirección en la que se configuran, por ejemplo los encabezados de token de servicio de Cloudflare Access. Los valores se tratan como secretos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les en-têtes personnalisés sont envoyés uniquement à l’adresse sur laquelle ils sont définis, par exemple les en-têtes de jeton de service Cloudflare Access. Les valeurs sont traitées comme des secrets."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le intestazioni personalizzate vengono inviate solo all’indirizzo su cui sono impostate, ad esempio le intestazioni dei token di servizio di Cloudflare Access. I valori sono trattati come segreti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カスタムヘッダーは設定したアドレスにのみ送信されます（Cloudflare Accessのサービストークンヘッダーなど）。値はシークレットとして扱われます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 지정 헤더는 설정된 주소로만 전송됩니다(예: Cloudflare Access 서비스 토큰 헤더). 값은 비밀로 취급됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пользовательские заголовки отправляются только на адрес, для которого они заданы, например заголовки сервисного токена Cloudflare Access. Значения считаются секретными."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义请求头仅发送到所设置的地址，例如 Cloudflare Access 服务令牌请求头。值会被视为机密信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自訂標頭僅傳送至所設定的位址，例如 Cloudflare Access 服務權杖標頭。這些值會被視為機密。"
           }
         }
       }
@@ -22373,7 +22565,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fumetti aggiunti di recente"
+            "value" : "Libri aggiunti di recente"
           }
         },
         "ja" : {
@@ -22565,7 +22757,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Libri aggiunti di recente"
+            "value" : "Libri usciti di recente"
           }
         },
         "ja" : {
@@ -24875,7 +25067,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "シリーズを削除"
+            "value" : "サーバーを削除"
           }
         },
         "ko" : {
@@ -25067,7 +25259,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "利用不可"
+            "value" : "削除済み"
           }
         },
         "ko" : {
@@ -26411,7 +26603,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "なし"
+            "value" : "完了"
           }
         },
         "ko" : {
@@ -40978,6 +41170,198 @@
         }
       }
     },
+    "Header Name" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header-Name"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header Name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del encabezado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom de l’en-tête"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome intestazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘッダー名"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "헤더 이름"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя заголовка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求头名称"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標頭名稱"
+          }
+        }
+      }
+    },
+    "Header Value" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header-Wert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header Value"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor del encabezado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valeur de l’en-tête"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valore intestazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘッダー値"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "헤더 값"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значение заголовка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求头值"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標頭值"
+          }
+        }
+      }
+    },
+    "Header values cannot contain line breaks or control characters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header-Werte dürfen keine Zeilenumbrüche oder Steuerzeichen enthalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header values cannot contain line breaks or control characters."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los valores de los encabezados no pueden contener saltos de línea ni caracteres de control."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les valeurs d’en-tête ne peuvent pas contenir de sauts de ligne ni de caractères de contrôle."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I valori delle intestazioni non possono contenere interruzioni di riga o caratteri di controllo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘッダー値に改行や制御文字を含めることはできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "헤더 값에는 줄 바꿈이나 제어 문자를 포함할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значения заголовков не могут содержать переносы строк или управляющие символы."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请求头的值不能包含换行符或控制字符。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "標頭值不能包含換行或控制字元。"
+          }
+        }
+      }
+    },
     "Hiatus" : {
       "localizations" : {
         "de" : {
@@ -47617,7 +48001,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "昨年"
+            "value" : "過去1年"
           }
         },
         "ko" : {
@@ -58755,7 +59139,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "書名"
+            "value" : "名前"
           }
         },
         "ko" : {
@@ -60931,7 +61315,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "シリーズが見つかりません"
+            "value" : "ライブラリが見つかりません"
           }
         },
         "ko" : {
@@ -62148,7 +62532,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リーディングリストが見つかりません"
+            "value" : "読書リストが見つかりません"
           }
         },
         "ko" : {
@@ -63684,7 +64068,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通知"
+            "value" : "著作権表示とライセンス"
           }
         },
         "ko" : {
@@ -68356,7 +68740,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバをシャットダウンしています"
+            "value" : "サーバーをシャットダウンしています"
           }
         },
         "ko" : {
@@ -72776,7 +73160,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Outdated"
+            "value" : "再分析が必要"
           }
         },
         "ko" : {
@@ -76172,7 +76556,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リーダービューを准备中"
+            "value" : "リーダービューを準備中"
           }
         },
         "ko" : {
@@ -80425,6 +80809,1030 @@
         }
       }
     },
+    "reader.pencil.footer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücken erfordert Apple Pencil Pro, Doppeltippen funktioniert mit Apple Pencil (2. Generation) oder neuer – jeweils ab iPadOS 17.5. Gesten sind wirkungslos, wenn die entsprechende Aktion in den Apple-Pencil-Systemeinstellungen auf „Ignorieren“ steht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Squeeze requires Apple Pencil Pro; double-tap works with Apple Pencil (2nd generation) or later, both on iPadOS 17.5 or later. Gestures do nothing when the matching action is set to Ignore in system Apple Pencil settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apretar requiere Apple Pencil Pro; el doble toque funciona con Apple Pencil (2.ª generación) o posterior, ambos en iPadOS 17.5 o posterior. Los gestos no hacen nada si la acción correspondiente está en Ignorar en los ajustes de Apple Pencil del sistema."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presser nécessite un Apple Pencil Pro ; le double toucher fonctionne avec l’Apple Pencil (2e génération) ou ultérieur, sous iPadOS 17.5 ou ultérieur. Les gestes sont sans effet si l’action correspondante est réglée sur Ignorer dans les réglages Apple Pencil du système."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stringi richiede Apple Pencil Pro; il doppio tocco funziona con Apple Pencil (2ª generazione) o successiva, entrambi su iPadOS 17.5 o successivo. I gesti non hanno effetto se l’azione corrispondente è impostata su Ignora nelle impostazioni di sistema di Apple Pencil."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "にぎる操作には Apple Pencil Pro が必要です。ダブルタップは Apple Pencil（第2世代）以降で使用でき、いずれも iPadOS 17.5 以降が必要です。システムの Apple Pencil 設定で該当アクションが「無視」の場合、ジェスチャーは機能しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "쥐어짜기는 Apple Pencil Pro가 필요하며, 이중 탭은 Apple Pencil(2세대) 이상에서 작동합니다. 모두 iPadOS 17.5 이상이 필요합니다. 시스템 Apple Pencil 설정에서 해당 동작이 무시로 설정되어 있으면 제스처가 작동하지 않습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сжатие требует Apple Pencil Pro; двойное касание работает с Apple Pencil (2-го поколения) и новее — на iPadOS 17.5 и новее. Жесты не срабатывают, если соответствующее действие отключено («Игнорировать») в системных настройках Apple Pencil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "挤压需要 Apple Pencil Pro；双击适用于 Apple Pencil（第 2 代）及更新机型，均需 iPadOS 17.5 或更高版本。若系统「Apple Pencil」设置中对应动作设为「忽略」，手势不会生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "擠壓需要 Apple Pencil Pro；點兩下適用於 Apple Pencil（第 2 代）或後續機型，均需 iPadOS 17.5 或以上版本。若系統「Apple Pencil」設定中對應動作設為「忽略」，手勢不會生效。"
+          }
+        }
+      }
+    },
+    "reader.pencil.section" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.nextPage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächste Seite"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Page"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página siguiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page suivante"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagina successiva"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のページ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 페이지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующая страница"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一页"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一頁"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disattivato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オフ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끄기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выкл."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.previousPage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorherige Seite"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Page"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página anterior"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page précédente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagina precedente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前のページ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 페이지"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущая страница"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一页"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一頁"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.showPageJump" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Seite springen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jump to Page"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ir a la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aller à la page"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vai alla pagina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ページへ移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "페이지로 이동"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перейти к странице"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转到页码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳至頁碼"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.showTableOfContents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inhaltsverzeichnis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table of Contents"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Índice"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Table des matières"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目次"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목차"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оглавление"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目錄"
+          }
+        }
+      }
+    },
+    "reader.pencilAction.toggleControls" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerung ein-/ausblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toggle Controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar/ocultar controles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher/masquer les contrôles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra/nascondi controlli"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コントロールの表示切替"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컨트롤 표시 전환"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать/скрыть элементы управления"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示/隐藏工具栏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示/隱藏工具列"
+          }
+        }
+      }
+    },
+    "reader.pencilDoubleTap.action" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktion bei Doppeltippen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-Tap Action"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acción al tocar dos veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Action du double-tap"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azione del doppio tocco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダブルタップ時の動作"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두 번 탭 동작"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Действие при двойном касании"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击笔身动作"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雙擊筆身動作"
+          }
+        }
+      }
+    },
+    "reader.pencilDoubleTap.caption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine eigene Aktion beim Doppeltippen auf Apple Pencil 2 oder neuer verwenden. Überschreibt die Systemeinstellung für Doppeltippen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use a custom action when double-tapping Apple Pencil 2 or later. Overrides the system Double Tap setting."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa una acción personalizada al tocar dos veces Apple Pencil 2 o posterior. Anula el ajuste del sistema de tocar dos veces."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilise une action personnalisée lors d'un double-tap sur Apple Pencil 2 ou ultérieur. Remplace le réglage système du double-tap."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un'azione personalizzata con il doppio tocco su Apple Pencil 2 o successivo. Sostituisce l'impostazione di sistema del doppio tocco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil 2 以降をダブルタップしたときのカスタム動作を使用します。システムのダブルタップ設定を上書きします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil 2 이상을 두 번 탭할 때 사용자 지정 동작을 사용합니다. 시스템 두 번 탭 설정을 재정의합니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать собственное действие при двойном касании Apple Pencil 2 и новее. Переопределяет системную настройку двойного касания."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击 Apple Pencil 2 及以上笔身时执行自定义动作，将覆盖系统「轻点两下」设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雙擊 Apple Pencil 2 以上筆身時執行自訂動作，將覆寫系統「輕點兩下」設定。"
+          }
+        }
+      }
+    },
+    "reader.pencilDoubleTap.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil zweimal antippen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-Tap Pencil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocar dos veces el Pencil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-tap sur le Pencil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppio tocco sul Pencil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil をダブルタップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil 두 번 탭"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двойное касание Pencil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击笔身"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雙擊筆身"
+          }
+        }
+      }
+    },
+    "reader.pencilSqueeze.caption" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Aktionen beim Drücken des Apple Pencil Pro verwenden. Überschreibt die Systemeinstellung für Drücken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use custom actions when squeezing Apple Pencil Pro. Overrides the system Squeeze setting."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa acciones personalizadas al apretar el Apple Pencil Pro. Anula el ajuste Apretar del sistema."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser des actions personnalisées lorsque vous pressez l’Apple Pencil Pro. Remplace le réglage système Presser."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa azioni personalizzate quando stringi Apple Pencil Pro. Sostituisce l’impostazione di sistema Stringi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil Pro をにぎったときのカスタム動作を使用します。システムの「にぎる」設定を上書きします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Pencil Pro를 쥐어짤 때 사용자 지정 동작을 사용합니다. 시스템 쥐어짜기 설정을 덮어씁니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать свои действия при сжатии Apple Pencil Pro. Переопределяет системную настройку сжатия."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "挤压 Apple Pencil Pro 时执行自定义动作，将覆盖系统「挤压」设置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "擠壓 Apple Pencil Pro 時執行自訂動作，將覆蓋系統「擠壓」設定。"
+          }
+        }
+      }
+    },
+    "reader.pencilSqueeze.double" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweimaliges Drücken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double Squeeze"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presionar dos veces"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double pression"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppia pressione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2回にぎる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두 번 누르기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Двойное нажатие"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "双击挤压"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "雙擊擠壓"
+          }
+        }
+      }
+    },
+    "reader.pencilSqueeze.long" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langes Drücken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Long Squeeze"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener presionado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pression prolongée"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressione prolungata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長押しにぎる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "길게 누르기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длительное нажатие"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "长按挤压"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "長按擠壓"
+          }
+        }
+      }
+    },
+    "reader.pencilSqueeze.single" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmaliges Drücken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Single Squeeze"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presionar una vez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pression simple"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressione singola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1回にぎる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "한 번 누르기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одно нажатие"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "单次挤压"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "單次擠壓"
+          }
+        }
+      }
+    },
+    "reader.pencilSqueeze.title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil drücken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Squeeze Pencil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apretar el Pencil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Presser le Pencil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stringi Pencil"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil をにぎる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencil 쥐어짜기"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сжатие Pencil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "挤压笔身"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "擠壓筆身"
+          }
+        }
+      }
+    },
     "reader.preparing" : {
       "localizations" : {
         "de" : {
@@ -82764,7 +84172,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "処理中"
+            "value" : "読書中"
           }
         },
         "ko" : {
@@ -82828,7 +84236,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読み込み"
+            "value" : "既読"
           }
         },
         "ko" : {
@@ -84773,6 +86181,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "從 KMReader 移除"
+          }
+        }
+      }
+    },
+    "Remove Header" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Header entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Header"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar encabezado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer l’en-tête"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi intestazione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘッダーを削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "헤더 제거"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить заголовок"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除请求头"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除標頭"
           }
         }
       }
@@ -89228,7 +90700,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "コレクションを削除"
+            "value" : "コレクションを選択"
           }
         },
         "ko" : {
@@ -89356,7 +90828,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "読書リストを削除"
+            "value" : "読書リストを選択"
           }
         },
         "ko" : {
@@ -89445,6 +90917,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所選項目不是資料夾。"
+          }
+        }
+      }
+    },
+    "Sent only to this address, for example Cloudflare Access service token headers. Values are treated as secrets." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird nur an diese Adresse gesendet, z. B. Cloudflare-Access-Service-Token-Header. Werte werden als Geheimnisse behandelt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent only to this address, for example Cloudflare Access service token headers. Values are treated as secrets."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se envían solo a esta dirección, por ejemplo los encabezados de token de servicio de Cloudflare Access. Los valores se tratan como secretos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyés uniquement à cette adresse, par exemple les en-têtes de jeton de service Cloudflare Access. Les valeurs sont traitées comme des secrets."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inviate solo a questo indirizzo, ad esempio le intestazioni dei token di servizio di Cloudflare Access. I valori sono trattati come segreti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアドレスにのみ送信されます（Cloudflare Accessのサービストークンヘッダーなど）。値はシークレットとして扱われます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 주소로만 전송됩니다(예: Cloudflare Access 서비스 토큰 헤더). 값은 비밀로 취급됩니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправляются только на этот адрес, например заголовки сервисного токена Cloudflare Access. Значения считаются секретными."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅发送到此地址，例如 Cloudflare Access 服务令牌请求头。值会被视为机密信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "僅傳送至此位址，例如 Cloudflare Access 服務權杖標頭。這些值會被視為機密。"
           }
         }
       }
@@ -90444,7 +91980,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "書名"
+            "value" : "名前"
           }
         },
         "ko" : {
@@ -90892,7 +92428,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバ"
+            "value" : "サーバー"
           }
         },
         "ko" : {
@@ -91212,7 +92748,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバ情報の表示にはオンライン接続が必要です。"
+            "value" : "サーバー情報の表示にはオンライン接続が必要です。"
           }
         },
         "ko" : {
@@ -91468,7 +93004,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバ"
+            "value" : "サーバーのURL"
           }
         },
         "ko" : {
@@ -91980,7 +93516,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバ"
+            "value" : "サーバー"
           }
         },
         "ko" : {
@@ -99151,7 +100687,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバをシャットダウン"
+            "value" : "サーバーをシャットダウン"
           }
         },
         "ko" : {
@@ -99535,7 +101071,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "書名"
+            "value" : "名前"
           }
         },
         "ko" : {
@@ -106259,7 +107795,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバにスケジュールされたタスクはありません。"
+            "value" : "サーバーにスケジュールされたタスクはありません。"
           }
         },
         "ko" : {
@@ -106387,7 +107923,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サーバはシャットダウンし、再起動されるまでアクセスできなくなります。"
+            "value" : "サーバーはシャットダウンし、再起動されるまでアクセスできなくなります。"
           }
         },
         "ko" : {
@@ -106579,7 +108115,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アクティブなサーバセッションはありません。"
+            "value" : "アクティブなサーバーセッションはありません。"
           }
         },
         "ko" : {
@@ -107052,6 +108588,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "該檔案夾與 KMReader 的託管書庫重疊。"
+          }
+        }
+      }
+    },
+    "This header is set by KMReader and cannot be overridden." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Header wird von KMReader gesetzt und kann nicht überschrieben werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This header is set by KMReader and cannot be overridden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KMReader establece este encabezado y no se puede anular."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet en-tête est défini par KMReader et ne peut pas être remplacé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa intestazione è impostata da KMReader e non può essere sostituita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このヘッダーはKMReaderが設定するため、上書きできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 헤더는 KMReader에서 설정하므로 재정의할 수 없습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот заголовок задаётся KMReader и не может быть переопределён."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此请求头由 KMReader 设置，无法覆盖。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此標頭由 KMReader 設定，無法覆寫。"
+          }
+        }
+      }
+    },
+    "This is not a valid header name." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dies ist kein gültiger Header-Name."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a valid header name."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este no es un nombre de encabezado válido."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce nom d’en-tête n’est pas valide."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo non è un nome di intestazione valido."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これは有効なヘッダー名ではありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "올바른 헤더 이름이 아닙니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недопустимое имя заголовка."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这不是有效的请求头名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這不是有效的標頭名稱。"
           }
         }
       }
@@ -111703,7 +113367,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unknown"
+            "value" : "不明"
           }
         },
         "ko" : {
@@ -115760,6 +117424,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "您可以調整字體大小、間距和其他設定，以找到最適合您的效果。每個段落都展示了文本在當前設定下的顯示效果。"
+          }
+        }
+      }
+    },
+    "You were logged out because the server no longer accepts your saved credentials." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie wurden abgemeldet, weil der Server Ihre gespeicherten Anmeldedaten nicht mehr akzeptiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You were logged out because the server no longer accepts your saved credentials."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cerró la sesión porque el servidor ya no acepta tus credenciales guardadas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre session a été fermée, car le serveur n'accepte plus vos identifiants enregistrés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La sessione è stata chiusa perché il server non accetta più le credenziali salvate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存された認証情報がサーバーに受け付けられなくなったため、ログアウトしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버가 저장된 자격 증명을 더 이상 허용하지 않아 로그아웃되었습니다."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выполнен выход, так как сервер больше не принимает сохраненные учетные данные."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器不再接受已保存的凭证，已退出登录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "伺服器不再接受已儲存的憑證，已登出。"
           }
         }
       }

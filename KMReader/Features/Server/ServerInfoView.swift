@@ -344,7 +344,9 @@ struct ServerInfoView: View {
     #if os(iOS) || os(macOS)
       logfileAvailable = await logfileProbe
     #endif
-    loadedInstanceId = current.instanceId
+    if !Task.isCancelled {
+      loadedInstanceId = current.instanceId
+    }
     isLoading = false
   }
 
@@ -365,7 +367,7 @@ struct ServerInfoView: View {
 
       let (cpu, memory, uptime, start) = try await (cpuRequest, memoryRequest, uptimeRequest, startRequest)
       process = ProcessInfo(
-        startTime: start?.value("VALUE").map { Date(timeIntervalSince1970: $0 / 1000) },
+        startTime: start.flatMap(Self.startTime),
         uptimeSeconds: uptime?.value("VALUE"),
         cpuPercent: cpu.flatMap(Self.cpuPercent),
         memoryBytes: memory?.value("VALUE")
@@ -386,6 +388,20 @@ struct ServerInfoView: View {
       )
     } catch {
       ErrorManager.shared.alert(error: error)
+    }
+  }
+
+  /// kmrs reports milliseconds, Spring seconds. An unknown unit or a non-positive
+  /// timestamp is omitted rather than rendered as 1970 or a far-future date.
+  private static func startTime(from metric: Metric) -> Date? {
+    guard let value = metric.value("VALUE"), value > 0 else { return nil }
+    switch metric.baseUnit {
+    case "milliseconds":
+      return Date(timeIntervalSince1970: value / 1000)
+    case "seconds", nil:
+      return Date(timeIntervalSince1970: value)
+    default:
+      return nil
     }
   }
 

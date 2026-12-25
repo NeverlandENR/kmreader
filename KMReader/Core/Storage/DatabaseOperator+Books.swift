@@ -373,7 +373,8 @@ extension DatabaseOperator {
       try write { db in
         let compositeId = CompositeID.generate(instanceId: instanceId, id: dto.id)
         if var existing = try KomgaBook.fetchOne(db, key: compositeId) {
-          applyBook(dto: dto, to: &existing)
+          let queuedAt = try progressQueuedAt(db: db, instanceId: instanceId, bookId: dto.id)
+          applyBook(dto: dto, to: &existing, progressQueuedAt: queuedAt)
           try save(existing, db: db)
         } else {
           let newBook = KomgaBook(
@@ -474,6 +475,7 @@ extension DatabaseOperator {
       try write { db in
         let existingBooks = try fetchBooksByIds(db: db, ids: books.map(\.id), instanceId: instanceId)
         let existingById = Dictionary(uniqueKeysWithValues: existingBooks.map { ($0.bookId, $0) })
+        let queuedDates = try fetchProgressQueueDates(db: db, instanceId: instanceId)
 
         for book in books {
           var record =
@@ -498,7 +500,7 @@ extension DatabaseOperator {
               oneshot: book.oneshot,
               seriesTitle: book.seriesTitle
             )
-          applyBook(dto: book, to: &record)
+          applyBook(dto: book, to: &record, progressQueuedAt: queuedDates[book.id])
           try save(record, db: db)
         }
       }
@@ -514,6 +516,7 @@ extension DatabaseOperator {
   ) {
     do {
       try write { db in
+        let queuedDates = try fetchProgressQueueDates(db: db, instanceId: instanceId)
         for book in books {
           let compositeId = CompositeID.generate(instanceId: instanceId, id: book.id)
           if var existing = try KomgaBook.fetchOne(db, key: compositeId) {
@@ -522,7 +525,9 @@ extension DatabaseOperator {
               progressCompleted: existing.progressCompleted,
               progressPage: existing.progressPage
             )
-            existing.updateReadProgress(book.readProgress)
+            if acceptsServerProgress(book.readProgress, queuedAt: queuedDates[book.id]) {
+              existing.updateReadProgress(book.readProgress)
+            }
             if existing.seriesId != book.seriesId { existing.seriesId = book.seriesId }
             if existing.libraryId != book.libraryId { existing.libraryId = book.libraryId }
             if existing.seriesTitle != book.seriesTitle { existing.seriesTitle = book.seriesTitle }
@@ -621,6 +626,12 @@ extension DatabaseOperator {
     }
   }
 
+  func fetchBook(id: String, instanceId: String) async -> Book? {
+    try? read { db in
+      try fetchBookRecord(db: db, id: id, instanceId: instanceId)?.toBook()
+    }
+  }
+
   /// The book after `bookId` in its series, or in `readListId`'s order. With
   /// `skipRead`, the first later book that isn't read, else the plain next book.
   func getNextBook(instanceId: String, bookId: String, readListId: String?, skipRead: Bool) async -> Book? {
@@ -683,17 +694,26 @@ extension DatabaseOperator {
       guard let currentBook = try fetchBookRecord(db: db, id: bookId, instanceId: instanceId) else {
         return nil
       }
-      let books: [Book]
+      let ordered: [KomgaBook]
       if let readListId {
-        books = try fetchReadListBooks(db: db, readListId: readListId, instanceId: instanceId, page: 0, size: 1000)
+        guard
+          let readList = try fetchReadListRecord(db: db, id: readListId, instanceId: instanceId)
+        else { return nil }
+        let browseOpts = ReadListBookBrowseOptions()
+        let filtered = try fetchBooksByIds(db: db, ids: readList.bookIds, instanceId: instanceId)
+          .filter { Self.matchesBook($0, readListBrowseOpts: browseOpts) }
+        ordered = readList.ordered ? filtered : Self.sortBooks(filtered, sort: browseOpts.sortString)
       } else {
-        books = try fetchSeriesBooks(
-          db: db, seriesId: currentBook.seriesId, instanceId: instanceId, page: 0, size: 1000)
+        ordered = Self.filteredBrowseBooks(
+          try fetchBooks(db: db, instanceId: instanceId, seriesId: currentBook.seriesId),
+          libraryIds: nil, searchText: "", browseOpts: BookBrowseOptions()
+        )
       }
-      guard let currentIndex = books.firstIndex(where: { $0.id == bookId }), currentIndex > 0 else {
-        return nil
-      }
-      return books[currentIndex - 1]
+      // Order the records once and convert only the neighbor, so lists past 1000
+      // books still resolve without re-sorting per chunk.
+      guard let currentIndex = ordered.firstIndex(where: { $0.bookId == bookId }), currentIndex > 0
+      else { return nil }
+      return ordered[currentIndex - 1].toBook()
     }
   }
 
@@ -878,7 +898,7 @@ extension DatabaseOperator {
     }
   }
 
-  func applyBook(dto: Book, to existing: inout KomgaBook) {
+  func applyBook(dto: Book, to existing: inout KomgaBook, progressQueuedAt: Date?) {
     let mediaRaw = RawCodableStore.encode(dto.media)
     let metadataRaw = RawCodableStore.encode(dto.metadata)
     let readProgressRaw = RawCodableStore.encodeOptional(dto.readProgress)
@@ -895,12 +915,53 @@ extension DatabaseOperator {
     if metadataRaw == nil || existing.metadataRaw != metadataRaw {
       existing.updateMetadata(dto.metadata, raw: metadataRaw)
     }
-    if existing.readProgressRaw != readProgressRaw {
+    if existing.readProgressRaw != readProgressRaw,
+      acceptsServerProgress(dto.readProgress, queuedAt: progressQueuedAt)
+    {
       existing.updateReadProgress(dto.readProgress, raw: readProgressRaw)
     }
     if existing.isUnavailable != dto.deleted { existing.isUnavailable = dto.deleted }
     if existing.oneshot != dto.oneshot { existing.oneshot = dto.oneshot }
     if existing.seriesTitle != dto.seriesTitle { existing.seriesTitle = dto.seriesTitle }
+  }
+
+  /// Progress waiting for upload is ahead of the server's copy, so it only gives way
+  /// to a position another client recorded later.
+  private func acceptsServerProgress(_ progress: ReadProgress?, queuedAt: Date?) -> Bool {
+    guard let queuedAt else { return true }
+    return progress?.supersedesPosition(queuedAt: queuedAt) ?? false
+  }
+
+  /// Latest local position not yet on the server: either queued for upload or held
+  /// (`needs_upload`) until the reader reconciles the remote position.
+  private func progressQueuedAt(db: Database, instanceId: String, bookId: String) throws -> Date? {
+    let pending = try PendingProgress.fetchOne(
+      db, key: CompositeID.generate(instanceId: instanceId, id: bookId))?.createdAt
+    let held = try Date.fetchOne(
+      db,
+      sql: """
+        SELECT modified FROM epub_local_positions
+        WHERE instance_id = ? AND book_id = ? AND needs_upload = 1
+        """, arguments: [instanceId, bookId])
+    return [pending, held].compactMap { $0 }.max()
+  }
+
+  private func fetchProgressQueueDates(db: Database, instanceId: String) throws -> [String: Date] {
+    let rows = try Row.fetchAll(
+      db,
+      sql: """
+        SELECT book_id, created_at AS queued_at FROM pending_progress WHERE instance_id = ?
+        UNION ALL
+        SELECT book_id, modified AS queued_at FROM epub_local_positions
+        WHERE instance_id = ? AND needs_upload = 1
+        """,
+      arguments: [instanceId, instanceId])
+    return Dictionary(
+      rows.map { row -> (String, Date) in
+        let bookId: String = row["book_id"]
+        let queuedAt: Date = row["queued_at"]
+        return (bookId, queuedAt)
+      }, uniquingKeysWith: max)
   }
 
   func fetchLatestSeriesBook(
@@ -1297,9 +1358,10 @@ extension DatabaseOperator {
       case "series":
         let lhsSeries = lhs.seriesTitle.isEmpty ? lhs.seriesId : lhs.seriesTitle
         let rhsSeries = rhs.seriesTitle.isEmpty ? rhs.seriesId : rhs.seriesTitle
-        return compare(lhsSeries, rhsSeries, idLhs: lhs.id, idRhs: rhs.id)
-          || (lhsSeries == rhsSeries
-            && compare(lhs.metaNumberSort, rhs.metaNumberSort, idLhs: lhs.id, idRhs: rhs.id))
+        if lhsSeries != rhsSeries {
+          return isAsc ? lhsSeries < rhsSeries : lhsSeries > rhsSeries
+        }
+        return compare(lhs.metaNumberSort, rhs.metaNumberSort, idLhs: lhs.id, idRhs: rhs.id)
       case "metadata.numberSort":
         return compare(lhs.metaNumberSort, rhs.metaNumberSort, idLhs: lhs.id, idRhs: rhs.id)
       default:
@@ -1331,8 +1393,7 @@ extension DatabaseOperator {
     }
 
     return await MainActor.run {
-      let decoder = JSONDecoder()
-      decoder.dateDecodingStrategy = .iso8601
+      let decoder = R2ProgressionCodec.makeDecoder()
 
       if let record = try? decoder.decode(EpubProgressionRecord.self, from: raw) {
         switch record.state {

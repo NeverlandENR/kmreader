@@ -21,15 +21,22 @@ class AuthViewModel {
   var isSwitching = false
   var switchingInstanceId: String?
   private(set) var bootstrapState: BootstrapState
+  /// Whether the server caused the last logout. The welcome page says so, because
+  /// an alert gets lost when a reader or a sheet closes at the same moment.
+  private(set) var credentialsWereRefused = false
 
   init() {
+    // Quitting in the middle of a server switch leaves a login without a server.
+    if AppConfig.current.instanceId.isEmpty {
+      AppConfig.isLoggedIn = false
+    }
     bootstrapState = AppConfig.isLoggedIn ? .requiresValidation : .ready
   }
 
   func login(
     username: String,
     password: String,
-    serverURL: String,
+    endpoint: ServerEndpoint,
     displayName: String? = nil,
     autoCreateApiKey: Bool
   ) async throws {
@@ -38,7 +45,7 @@ class AuthViewModel {
 
     // Validate authentication using temporary request
     let result = try await AuthService.login(
-      username: username, password: password, serverURL: serverURL, timeout: AppConfig.authTimeout)
+      username: username, password: password, endpoint: endpoint, timeout: AppConfig.authTimeout)
 
     // When enabled, prefer an auto-created API key over storing the password
     // credential: it never expires and works for background downloads without
@@ -47,33 +54,42 @@ class AuthViewModel {
     var authToken = result.authToken
     var authMethod = AuthenticationMethod.basicAuth
     var apiKeyId: String?
-    if autoCreateApiKey, let apiKey = await createApiKeyCredential(serverURL: serverURL) {
-      authToken = apiKey.key
+    var sessionToken = result.sessionToken
+    if autoCreateApiKey,
+      let credential = await createApiKeyCredential(endpoint: endpoint, authToken: result.authToken)
+    {
+      authToken = credential.apiKey.key
       authMethod = .apiKey
-      apiKeyId = apiKey.id
+      apiKeyId = credential.apiKey.id
+      sessionToken = credential.sessionToken
     }
 
     // Apply login configuration
     try await applyLoginConfiguration(
-      serverURL: serverURL,
+      endpoint: endpoint,
       username: username,
       authToken: authToken,
       authMethod: authMethod,
       apiKeyId: apiKeyId,
       user: result.user,
+      sessionToken: sessionToken,
       displayName: displayName,
       shouldPersistInstance: true,
       successMessage: String(localized: "Logged in successfully")
     )
   }
 
-  /// Create and verify an API key while a password-based session is still
-  /// valid. Returns nil (and keeps the caller on password auth) when key
-  /// creation or verification fails, e.g. on older servers.
-  private func createApiKeyCredential(serverURL: String) async -> ApiKey? {
+  /// Create and verify an API key with the credentials that just signed in,
+  /// since the current ones still belong to the previous server or library.
+  /// Returns nil (and keeps the caller on password auth) when key creation or
+  /// verification fails, e.g. on older servers.
+  private func createApiKeyCredential(
+    endpoint: ServerEndpoint, authToken: String
+  ) async -> (apiKey: ApiKey, sessionToken: String)? {
     do {
       let comment = ApiKey.appManagedComment(deviceName: PlatformHelper.deviceName)
-      let apiKey = try await AuthService.createApiKey(comment: comment)
+      let apiKey = try await AuthService.createApiKey(
+        endpoint: endpoint, authToken: authToken, comment: comment)
       // Replace the password-established session with an API-key-established
       // one; this also verifies the key authenticates. Requests carrying
       // both X-Auth-Token and X-API-Key only skip server-side API key
@@ -81,18 +97,18 @@ class AuthViewModel {
       // ApiKeyAuthenticationToken; riding the password session would
       // re-authenticate every request and flood the authentication activity
       // log.
-      _ = try await AuthService.establishSession(
-        serverURL: serverURL,
+      let session = try await AuthService.establishSession(
+        endpoint: endpoint,
         authToken: apiKey.key,
         authMethod: .apiKey
       )
-      logger.info("🔑 Created API key credential for \(serverURL)")
+      logger.info("🔑 Created API key credential for \(endpoint.normalizedURL)")
       await AuthService.deleteStaleAppManagedKeys(
-        serverURL: serverURL, authToken: apiKey.key, comment: comment, keeping: apiKey.id)
-      return apiKey
+        endpoint: endpoint, authToken: apiKey.key, comment: comment, keeping: apiKey.id)
+      return (apiKey, session.sessionToken)
     } catch {
       logger.warning(
-        "⚠️ API key creation failed, keeping password authentication for \(serverURL): \(error.diagnosticDescription)"
+        "⚠️ API key creation failed, keeping password authentication for \(endpoint.normalizedURL): \(error.diagnosticDescription)"
       )
       return nil
     }
@@ -100,7 +116,7 @@ class AuthViewModel {
 
   func loginWithAPIKey(
     apiKey: String,
-    serverURL: String,
+    endpoint: ServerEndpoint,
     displayName: String? = nil
   ) async throws {
     isLoading = true
@@ -108,93 +124,88 @@ class AuthViewModel {
 
     // Validate authentication using API Key
     let result = try await AuthService.loginWithAPIKey(
-      apiKey: apiKey, serverURL: serverURL, timeout: AppConfig.authTimeout)
+      apiKey: apiKey, endpoint: endpoint, timeout: AppConfig.authTimeout)
 
     // Apply login configuration
     try await applyLoginConfiguration(
-      serverURL: serverURL,
+      endpoint: endpoint,
       username: result.user.email,
       authToken: result.apiKey,
       authMethod: .apiKey,
       user: result.user,
+      sessionToken: result.sessionToken,
       displayName: displayName,
       shouldPersistInstance: true,
       successMessage: String(localized: "Logged in successfully")
     )
   }
 
-  func logout(clearCurrent: Bool = false) {
+  func logout(clearCurrent: Bool = false, credentialsRefused: Bool = false) {
+    credentialsWereRefused = credentialsRefused
     LocalDeviceAuthenticationService.shared.clearProtectedAccess()
     InstanceLifecycleCoordinator.shared.deactivate()
-    let instanceId = AppConfig.current.instanceId
+    let outgoing = AppConfig.current
     let libraryIds = AppConfig.dashboard.libraryIds
-    Task {
-      await DashboardLibrarySelectionStore.persistSelection(libraryIds, instanceId: instanceId)
-      try? await AuthService.logout(clearCurrent: clearCurrent)
-    }
-    // ViewModel-specific cleanup
     AppConfig.isLoggedIn = false
-    AppConfig.showProtectedServers = false
-    if clearCurrent {
-      AppConfig.current = Current()
-    } else {
-      var current = AppConfig.current
-      current.clearUserMetadata()
-      AppConfig.current = current
-    }
+    AppConfig.clearAuthData(clearCurrent: clearCurrent)
+    // Everything still running for this server is cancelled and can no longer
+    // store or report anything.
+    APIClient.shared.endSession()
     bootstrapState = .requiresValidation
-  }
 
-  func validate(serverURL: String) async throws {
-    try await AuthService.validate(serverURL: serverURL)
-  }
-
-  func testCredentials(
-    serverURL: String, authToken: String, authMethod: AuthenticationMethod = .basicAuth
-  ) async throws -> User {
-    return try await AuthService.testCredentials(
-      serverURL: serverURL, authToken: authToken, authMethod: authMethod)
+    Task {
+      await DashboardLibrarySelectionStore.persistSelection(libraryIds, instanceId: outgoing.instanceId)
+      await AuthService.sendLogout(for: outgoing)
+    }
   }
 
   /// Load current user from server.
   /// Returns true if server is reachable, false if offline/unreachable.
   /// 401 errors trigger logout.
   func loadCurrentUser(timeout: TimeInterval? = nil) async -> Bool {
+    // A switch clears the instance until its target signs in; probing then
+    // would reach the outgoing server without credentials.
+    guard !isSwitching, !AppConfig.current.instanceId.isEmpty else { return false }
     if AppConfig.current.isLocal {
       markSessionReady()
       return true
     }
+    let attemptedInstanceId = AppConfig.current.instanceId
     isLoading = true
     bootstrapState = .validating
     defer { isLoading = false }
     // Alongside the user request, so kmrs-private features are known before
     // the first screen asks for them.
-    async let profileRefresh: Void = ServerProfileService.refresh(instanceId: AppConfig.current.instanceId)
-    let attemptedURL = Current.normalizeServerURL(AppConfig.current.serverURL)
+    async let profileRefresh: Void = ServerProfileService.refresh(instanceId: attemptedInstanceId)
+    let attemptedSession = APIClient.shared.session
     do {
       let effectiveTimeout = timeout ?? AppConfig.authTimeout
       let user = try await AuthService.getCurrentUser(timeout: effectiveTimeout)
+      guard isValidatingCurrentInstance(attemptedInstanceId) else { return false }
       var current = AppConfig.current
       current.updateMetadata(from: user)
       AppConfig.current = current
       await profileRefresh
+      guard isValidatingCurrentInstance(attemptedInstanceId) else { return false }
       bootstrapState = .ready
       return true
     } catch {
+      guard isValidatingCurrentInstance(attemptedInstanceId) else { return false }
+      if attemptedSession.latest !== attemptedSession {
+        // The instance moved to another address while this request was in flight, e.g.
+        // because `APIClient.handleNetworkError` failed over; validate the new route.
+        return await loadCurrentUser(timeout: timeout)
+      }
       if let apiError = error as? APIError {
         switch apiError {
         case .unauthorized:
           // 401: logout
-          logout()
+          logout(credentialsRefused: true)
           return true  // Server is reachable, just not authorized
         case .networkError:
-          if Current.normalizeServerURL(AppConfig.current.serverURL) != attemptedURL {
-            // `APIClient.handleNetworkError` already failed over to another
-            // endpoint while this request was in flight; validate the new route.
-            return await loadCurrentUser(timeout: timeout)
-          }
           if await ServerEndpointSwitchService.shared.attemptFailover() {
             await profileRefresh
+            guard isValidatingCurrentInstance(attemptedInstanceId) else { return false }
             bootstrapState = .ready
             return true
           }
@@ -212,6 +223,18 @@ class AuthViewModel {
       bootstrapState = .ready
       return false
     }
+  }
+
+  /// Whether there is an instance to load from. A switch and a logout unload the
+  /// library selection while signed-in screens still observe it.
+  var hasSettledInstance: Bool {
+    AppConfig.isLoggedIn && !isSwitching
+  }
+
+  /// Whether a `loadCurrentUser` result still belongs to the active, settled instance.
+  /// Otherwise its `false` says nothing about whether the server is reachable.
+  func isValidatingCurrentInstance(_ instanceId: String) -> Bool {
+    hasSettledInstance && AppConfig.current.instanceId == instanceId
   }
 
   /// Marks a server-less session ready without a user/profile round-trip.
@@ -271,24 +294,28 @@ class AuthViewModel {
 
     // Ensure current session is logged out before switching to a new instance when sharing a single session
     await DashboardLibrarySelectionStore.persistCurrentSelection()
-    let outgoingInstanceId = AppConfig.current.instanceId
-    if outgoingInstanceId != instance.instanceId {
-      await OfflineManager.shared.suspendForInstanceSwitch(from: outgoingInstanceId)
+    let outgoing = AppConfig.current
+    if outgoing.instanceId != instance.instanceId {
+      await OfflineManager.shared.suspendForInstanceSwitch(from: outgoing.instanceId)
     }
-    if AppConfig.current.isLocal {
-      APIClient.shared.setAuthToken("")
-      AppConfig.clearAuthData()
-    } else {
-      try? await AuthService.logout()
+    // Clear the outgoing server's published state and end its session before
+    // awaiting anything: its in-flight requests are cancelled, and nothing can
+    // lazily reopen a session for it. A refused switch restores a fresh session.
+    AppConfig.clearAuthData()
+    APIClient.shared.endSession()
+    if !outgoing.isLocal {
+      await AuthService.sendLogout(for: outgoing)
     }
+    // Keeps the event cursor: a refused switch comes back to this server.
+    await SSEService.shared.disconnect(notify: false)
 
     // Establish stateful session before switching
-    var targetURL = preferredEndpoint?.normalizedURL ?? instance.serverURL
+    var targetEndpoint = preferredEndpoint ?? instance.activeEndpoint
     do {
-      let validatedUser: User
+      let validated: (user: User, sessionToken: String)
       do {
-        validatedUser = try await AuthService.establishSession(
-          serverURL: targetURL,
+        validated = try await AuthService.establishSession(
+          endpoint: targetEndpoint,
           authToken: instance.authToken,
           authMethod: instance.authMethod,
           timeout: policy.timeout,
@@ -298,13 +325,13 @@ class AuthViewModel {
         guard case .networkError = apiError,
           policy.triesAlternateEndpoints,
           let alternate = await ServerEndpointSwitchService.firstReachableAlternate(
-            for: instance, excluding: targetURL)
+            for: instance, excluding: targetEndpoint.normalizedURL)
         else {
           throw apiError
         }
-        targetURL = alternate.normalizedURL
-        validatedUser = try await AuthService.establishSession(
-          serverURL: targetURL,
+        targetEndpoint = alternate
+        validated = try await AuthService.establishSession(
+          endpoint: targetEndpoint,
           authToken: instance.authToken,
           authMethod: instance.authMethod,
           timeout: policy.timeout,
@@ -312,20 +339,21 @@ class AuthViewModel {
         )
       }
 
-      if targetURL != instance.serverURL,
+      if targetEndpoint.normalizedURL != instance.activeEndpoint.normalizedURL,
         let database = await DatabaseOperator.databaseIfConfigured()
       {
         try? await database.updateInstanceActiveEndpoint(
-          instanceId: instance.instanceId, serverURL: targetURL)
+          instanceId: instance.instanceId, serverURL: targetEndpoint.normalizedURL)
       }
 
       // Apply switch configuration
       try await applyLoginConfiguration(
-        serverURL: targetURL,
+        endpoint: targetEndpoint,
         username: instance.username,
         authToken: instance.authToken,
         authMethod: instance.authMethod,
-        user: validatedUser,
+        user: validated.user,
+        sessionToken: validated.sessionToken,
         displayName: instance.displayName,
         instanceId: instance.instanceId,
         shouldPersistInstance: false,
@@ -338,11 +366,7 @@ class AuthViewModel {
       // Check if this is a network error - switch to offline mode
       if case .networkError = apiError {
         // Set up the instance config without full login
-        APIClient.shared.setServer(url: instance.serverURL)
-        APIClient.shared.setAuthToken(instance.authToken)
-
-        AppConfig.current = Current(
-          serverURL: instance.serverURL,
+        var offlineCurrent = Current(
           serverDisplayName: instance.displayName,
           authToken: instance.authToken,
           authMethod: instance.authMethod,
@@ -351,6 +375,9 @@ class AuthViewModel {
           instanceId: instance.instanceId,
           protected: instance.protected
         )
+        offlineCurrent.setRoute(to: instance.activeEndpoint)
+        AppConfig.current = offlineCurrent
+        APIClient.shared.endSession()
 
         AppConfig.isLoggedIn = true
 
@@ -377,17 +404,42 @@ class AuthViewModel {
         return true
       }
 
-      // Non-network errors: show alert and fail
+      // Non-network errors: show alert and fail. An automatic switch leaves its server either way.
       if !policy.isQuiet {
-        ErrorManager.shared.alert(error: apiError)
+        await failInteractiveSwitch(restoring: outgoing, error: apiError)
       }
       return false
     } catch {
       if !policy.isQuiet {
-        ErrorManager.shared.alert(error: error)
+        await failInteractiveSwitch(restoring: outgoing, error: error)
       }
       return false
     }
+  }
+
+  private func failInteractiveSwitch(restoring outgoing: Current, error: Error) async {
+    isSwitching = false
+    switchingInstanceId = nil
+    await restoreOutgoingInstance(outgoing)
+    ErrorManager.shared.alert(error: error)
+  }
+
+  /// Puts back the server that an interactive switch left when its target refuses
+  /// the sign-in. The switch ended its session, so the next request opens a new one.
+  /// The gate kept this server unlocked, so resume its lifecycle here: a fast
+  /// failure can coalesce the empty id away before `ContentView` observes it.
+  private func restoreOutgoingInstance(_ outgoing: Current) async {
+    guard AppConfig.isLoggedIn, AppConfig.current.instanceId.isEmpty, !outgoing.instanceId.isEmpty
+    else { return }
+    var restored = outgoing
+    restored.sessionToken = ""
+    AppConfig.current = restored
+    APIClient.shared.endSession()
+    await InstanceLifecycleCoordinator.shared.activate(authViewModel: self)
+    if AppConfig.connectionState.allowsAutomaticRecovery {
+      OfflineRecoveryService.shared.wakeNow()
+    }
+    OfflineManager.shared.triggerSync(instanceId: outgoing.instanceId, restart: true)
   }
 
   private func switchToLocalInstance(
@@ -408,11 +460,11 @@ class AuthViewModel {
     if outgoingInstanceId != LocalInstance.instanceId {
       await OfflineManager.shared.suspendForInstanceSwitch(from: outgoingInstanceId)
     }
-    if AppConfig.current.isLocal {
-      APIClient.shared.setAuthToken("")
-      AppConfig.clearAuthData()
-    } else {
-      try? await AuthService.logout()
+    let outgoing = AppConfig.current
+    AppConfig.clearAuthData()
+    APIClient.shared.endSession()
+    if !outgoing.isLocal {
+      await AuthService.sendLogout(for: outgoing)
     }
     await SSEService.shared.disconnect(notify: false, resettingCursor: true)
 
@@ -436,30 +488,21 @@ class AuthViewModel {
   }
 
   private func applyLoginConfiguration(
-    serverURL: String,
+    endpoint: ServerEndpoint,
     username: String,
     authToken: String,
     authMethod: AuthenticationMethod,
     apiKeyId: String? = nil,
     user: User,
+    sessionToken: String,
     displayName: String?,
     instanceId: String? = nil,
     shouldPersistInstance: Bool,
     protected: Bool = false,
     successMessage: String?
   ) async throws {
-    // Normalize before persisting anywhere (AppConfig AND the instance
-    // row). Login validation succeeds even with a trailing slash because
-    // `buildLoginRequest` normalizes its URL seam locally — without this,
-    // the raw slashed URL would be persisted and every subsequent
-    // naively-concatenated request URL (`serverURL + "/api/..."`) would
-    // 400 against Komga's strict path firewall.
-    let serverURL = Current.normalizeServerURL(serverURL)
-
     // Update AppConfig only after validation succeeds
     await SSEService.shared.disconnect(notify: false, resettingCursor: true)
-    APIClient.shared.setServer(url: serverURL)
-    APIClient.shared.setAuthToken(authToken)
     await DashboardLibrarySelectionStore.persistCurrentSelection()
 
     let finalInstanceId: String
@@ -469,7 +512,7 @@ class AuthViewModel {
     // Persist instance if this is a new login
     if shouldPersistInstance {
       let instanceSummary = try await DatabaseOperator.database().upsertInstance(
-        serverURL: serverURL,
+        endpoint: endpoint,
         username: username,
         authToken: authToken,
         isAdmin: user.isAdmin,
@@ -486,14 +529,11 @@ class AuthViewModel {
       finalProtected = protected
     }
 
-    // Carry the session token established during login/switch into the new
-    // Current instead of dropping it. Without it every request would go out
+    // Publish the new server in one write, carrying only the session token
+    // its own login returned. Without a token every request would go out
     // session-less, forcing full server-side re-authentication (one
     // authentication activity row per request for API key requests).
-    let sessionToken = AppConfig.current.sessionToken
-
-    AppConfig.current = Current(
-      serverURL: serverURL,
+    var newCurrent = Current(
       serverDisplayName: finalDisplayName,
       authToken: authToken,
       authMethod: authMethod,
@@ -503,6 +543,9 @@ class AuthViewModel {
       sessionToken: sessionToken,
       protected: finalProtected
     )
+    newCurrent.setRoute(to: endpoint)
+    AppConfig.current = newCurrent
+    APIClient.shared.endSession()
 
     AppConfig.isLoggedIn = true
 

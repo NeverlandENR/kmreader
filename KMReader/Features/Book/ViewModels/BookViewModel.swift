@@ -10,12 +10,25 @@ import SwiftUI
 @Observable
 class BookViewModel {
   var currentBook: Book?
-  var isLoading = false
+  var isLoading = false {
+    didSet {
+      guard !isLoading else { return }
+      isRevalidating = false
+      let waiters = loadWaiters
+      loadWaiters.removeAll()
+      waiters.forEach { $0.resume() }
+    }
+  }
   private(set) var totalCount: Int?
   private(set) var loadError: Error?
 
   private(set) var pagination: PaginationState<IdentifiedString>
-  private var remoteScanPage = 0
+  private var remoteScan = DownloadFilteredScanCursor()
+  /// Browse revalidation reasons that arrived while a load was running, replayed once idle.
+  private var pendingBrowseRevalidationReasons: Set<ContentProjectionChangeReason> = []
+  /// The running load fetches the loaded rows again, so it won't bring the next page.
+  @ObservationIgnored private var isRevalidating = false
+  @ObservationIgnored private var loadWaiters: [CheckedContinuation<Void, Never>] = []
 
   init(pageSize: Int = 50) {
     pagination = PaginationState<IdentifiedString>(pageSize: pageSize)
@@ -39,7 +52,7 @@ class BookViewModel {
     if AppConfig.current.isLocal {
       browseOpts.downloadFilter = .all
     }
-    guard let loadID = beginLoad(refresh: refresh) else { return }
+    guard let loadID = await beginLoad(refresh: refresh) else { return }
 
     defer {
       if loadID == pagination.loadID {
@@ -71,7 +84,8 @@ class BookViewModel {
           let instanceId = AppConfig.current.instanceId
           let filter = browseOpts.downloadFilter
           let result = try await DownloadFilteredRemoteScanner.scan(
-            startPage: remoteScanPage,
+            from: remoteScan,
+            excluding: Set(pagination.currentItems.map(\.id)),
             targetCount: pagination.pageSize,
             fetchPage: { page, size in
               try await SyncService.syncBooks(
@@ -85,8 +99,8 @@ class BookViewModel {
             id: \.id
           )
           guard loadID == pagination.loadID else { return }
-          remoteScanPage = result.nextPage
-          applyPage(ids: result.ids, moreAvailable: result.moreAvailable)
+          remoteScan = result.cursor
+          applyPage(ids: result.ids, moreAvailable: result.cursor.hasMore)
           return
         }
         let page = try await SyncService.syncBooks(
@@ -136,7 +150,7 @@ class BookViewModel {
             let filter = browseOpts.downloadFilter
             let remoteOpts = normalizedRemoteBrowseOptions(browseOpts)
             let result = try await DownloadFilteredRemoteScanner.scan(
-              startPage: 0,
+              coveredPages: remoteScan.nextPage,
               targetCount: windowSize,
               fetchPage: { page, size in
                 try await SyncService.syncBooks(
@@ -149,7 +163,7 @@ class BookViewModel {
               matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
               id: \.id
             )
-            return (result.ids, result.moreAvailable, result.nextPage)
+            return (result.ids, result.cursor.hasMore, result.cursor)
           }
           let page = try await SyncService.syncBooks(
             seriesId: seriesId,
@@ -177,10 +191,26 @@ class BookViewModel {
   }
 
   func removeBook(id: String) {
+    removeItems(withIDs: [id])
+  }
+
+  /// Drops rows from the loaded window without invalidating it, e.g. members
+  /// just removed from a read list.
+  func removeItems(withIDs ids: Set<String>) {
+    guard !ids.isEmpty else { return }
     withAnimation {
-      if pagination.removeItems(withIDs: [id]), let count = totalCount {
-        totalCount = max(0, count - 1)
+      let before = pagination.items.count
+      if pagination.removeItems(withIDs: ids), let count = totalCount {
+        totalCount = max(0, count - (before - pagination.items.count))
       }
+    }
+  }
+
+  /// Suspends while a load is running. `revalidateWindow` returns at once during
+  /// a load, so a reload that must not get lost waits for it first.
+  func waitForActiveLoad() async {
+    while isLoading {
+      await withCheckedContinuation { loadWaiters.append($0) }
     }
   }
 
@@ -188,7 +218,9 @@ class BookViewModel {
   /// single window and replaces the loaded items in place, keeping currentPage
   /// and loadID so scroll position and item identity survive the update.
   private func revalidateWindow(
-    fetchWindow: (Int) async -> (ids: [String], moreAvailable: Bool, nextScanPage: Int?)?,
+    fetchWindow: (Int) async -> (
+      ids: [String], moreAvailable: Bool, scanCursor: DownloadFilteredScanCursor?
+    )?,
     refreshFallback: () async -> Void
   ) async {
     guard !isLoading else { return }
@@ -199,6 +231,7 @@ class BookViewModel {
     }
 
     let loadID = pagination.loadID
+    isRevalidating = true
     withAnimation {
       isLoading = true
     }
@@ -208,12 +241,17 @@ class BookViewModel {
           isLoading = false
         }
       }
+      flushPendingBrowseRevalidation()
     }
 
     guard let result = await fetchWindow(windowSize) else { return }
     guard loadID == pagination.loadID else { return }
-    if let nextScanPage = result.nextScanPage {
-      remoteScanPage = nextScanPage
+    if let scanCursor = result.scanCursor {
+      remoteScan = scanCursor
+    } else if result.moreAvailable {
+      // Komga returns at most 2,000 rows at once. The next page has to follow the
+      // last row that came back, or the list would skip the rows in between.
+      pagination.currentPage = result.ids.count / pagination.pageSize
     }
     let wrappedIds = result.ids.map(IdentifiedString.init)
     withAnimation {
@@ -221,11 +259,13 @@ class BookViewModel {
     }
   }
 
-  private func beginLoad(refresh: Bool) -> UUID? {
+  private func beginLoad(refresh: Bool) async -> UUID? {
     if refresh {
       totalCount = nil
       loadError = nil
-      remoteScanPage = 0
+      remoteScan = DownloadFilteredScanCursor()
+      pendingBrowseRevalidationReasons.removeAll()
+      isRevalidating = false
       withAnimation {
         pagination.reset()
         isLoading = true
@@ -233,11 +273,17 @@ class BookViewModel {
       return pagination.loadID
     }
 
-    guard pagination.hasMorePages && !isLoading else { return nil }
+    // The last rows ask for the next page only when they appear, so a request
+    // during a revalidation waits for it instead of getting lost.
+    let loadID = pagination.loadID
+    while isRevalidating {
+      await withCheckedContinuation { loadWaiters.append($0) }
+    }
+    guard loadID == pagination.loadID, pagination.hasMorePages, !isLoading else { return nil }
     withAnimation {
       isLoading = true
     }
-    return pagination.loadID
+    return loadID
   }
 
   func updatePageReadProgress(bookId: String, page: Int, completed: Bool = false) async {
@@ -305,7 +351,7 @@ class BookViewModel {
     if AppConfig.current.isLocal {
       browseOpts.downloadFilter = .all
     }
-    guard let loadID = beginLoad(refresh: refresh) else { return }
+    guard let loadID = await beginLoad(refresh: refresh) else { return }
     lastBrowseQuery = (browseOpts, searchText, libraryIds, useLocalOnly, offlineOnly)
 
     defer {
@@ -314,6 +360,7 @@ class BookViewModel {
           isLoading = false
         }
       }
+      flushPendingBrowseRevalidation()
     }
 
     if AppConfig.isOffline || useLocalOnly {
@@ -350,25 +397,31 @@ class BookViewModel {
           guard let database = try? await DatabaseOperator.database() else { return }
           let instanceId = AppConfig.current.instanceId
           let filter = browseOpts.downloadFilter
+          // Pin one session for the whole multi-page scan so it cannot drift onto
+          // another account after a switch, and stop as soon as that session ends.
+          let session = InstanceSession.current
           let result = try await DownloadFilteredRemoteScanner.scan(
-            startPage: remoteScanPage,
+            from: remoteScan,
+            excluding: Set(pagination.currentItems.map(\.id)),
             targetCount: pagination.pageSize,
             fetchPage: { page, size in
-              try await SyncService.syncBrowseBooks(
+              try session.requireActive()
+              return try await SyncService.syncBrowseBooks(
                 libraryIds: libraryIds,
                 page: page,
                 size: size,
                 searchTerm: searchText.isEmpty ? nil : searchText,
-                browseOpts: remoteOpts
+                browseOpts: remoteOpts,
+                session: session
               )
             },
             matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
             id: \.id
           )
           guard loadID == pagination.loadID else { return }
-          remoteScanPage = result.nextPage
+          remoteScan = result.cursor
           totalCount = nil
-          applyPage(ids: result.ids, moreAvailable: result.moreAvailable)
+          applyPage(ids: result.ids, moreAvailable: result.cursor.hasMore)
           return
         }
         let page = try await SyncService.syncBrowseBooks(
@@ -407,10 +460,30 @@ class BookViewModel {
     return fallback
   }
 
-  /// Revalidates the loaded browse window in place when download states change
-  /// under an active download-status filter.
-  func revalidateBrowseBooks() async {
-    guard let query = lastBrowseQuery, query.browseOpts.downloadFilter != .all else { return }
+  /// Revalidates the loaded browse window in place when a projection change can
+  /// add or remove rows: any catalog change on the device library, and download
+  /// states under an active download-status filter.
+  func revalidateBrowseBooks(for reasons: Set<ContentProjectionChangeReason>) async {
+    guard let query = lastBrowseQuery else { return }
+    let changesMembership =
+      (AppConfig.current.isLocal
+        ? reasons.contains(.content)
+        : query.browseOpts.downloadFilter != .all && reasons.contains(.downloadStatus))
+      || (reasons.contains(.readingProgress) && query.browseOpts.isSensitiveToReadingProgress)
+    guard changesMembership else { return }
+    // Don't drop a catalog change that lands mid-load (e.g. during load-more):
+    // coalesce it and revalidate the whole loaded window once the load finishes.
+    guard !isLoading else {
+      pendingBrowseRevalidationReasons.formUnion(reasons)
+      return
+    }
+    await revalidateBrowse()
+  }
+
+  /// Re-fetches the loaded window of the current browse query in place. Unlike
+  /// `refreshBrowse`, a failed request leaves the rows available to batch actions.
+  func revalidateBrowse() async {
+    guard let query = lastBrowseQuery else { return }
     await revalidateWindow(
       fetchWindow: { windowSize in
         if AppConfig.isOffline || query.useLocalOnly {
@@ -428,34 +501,57 @@ class BookViewModel {
           return (ids, ids.count == windowSize, nil)
         }
         do {
-          guard let database = try? await DatabaseOperator.database() else { return nil }
-          let instanceId = AppConfig.current.instanceId
           let remoteOpts = normalizedRemoteBrowseOptions(query.browseOpts)
-          let filter = query.browseOpts.downloadFilter
           let libraryIds = query.libraryIds
           let searchTerm = query.searchText.isEmpty ? nil : query.searchText
-          let result = try await DownloadFilteredRemoteScanner.scan(
-            startPage: 0,
-            targetCount: windowSize,
-            fetchPage: { page, size in
-              try await SyncService.syncBrowseBooks(
-                libraryIds: libraryIds,
-                page: page,
-                size: size,
-                searchTerm: searchTerm,
-                browseOpts: remoteOpts
-              )
-            },
-            matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
-            id: \.id
+          if query.browseOpts.downloadFilter != .all {
+            guard let database = try? await DatabaseOperator.database() else { return nil }
+            let instanceId = AppConfig.current.instanceId
+            let filter = query.browseOpts.downloadFilter
+            let session = InstanceSession.current
+            let result = try await DownloadFilteredRemoteScanner.scan(
+              coveredPages: remoteScan.nextPage,
+              targetCount: windowSize,
+              fetchPage: { page, size in
+                try session.requireActive()
+                return try await SyncService.syncBrowseBooks(
+                  libraryIds: libraryIds,
+                  page: page,
+                  size: size,
+                  searchTerm: searchTerm,
+                  browseOpts: remoteOpts,
+                  session: session
+                )
+              },
+              matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
+              id: \.id
+            )
+            return (result.ids, result.cursor.hasMore, result.cursor)
+          }
+          let page = try await SyncService.syncBrowseBooks(
+            libraryIds: libraryIds,
+            page: 0,
+            size: windowSize,
+            searchTerm: searchTerm,
+            browseOpts: remoteOpts
           )
-          return (result.ids, result.moreAvailable, result.nextPage)
+          return (page.content.map { $0.id }, !page.last, nil)
         } catch {
           return nil
         }
       },
       refreshFallback: { await refreshBrowse() }
     )
+  }
+
+  /// Replays browse revalidation requests that arrived while a load was running.
+  private func flushPendingBrowseRevalidation() {
+    guard !isLoading, !pendingBrowseRevalidationReasons.isEmpty else { return }
+    let reasons = pendingBrowseRevalidationReasons
+    pendingBrowseRevalidationReasons.removeAll()
+    Task {
+      await revalidateBrowseBooks(for: reasons)
+    }
   }
 
   /// Re-runs the current browse query from the first page. No-op before the
@@ -491,7 +587,7 @@ class BookViewModel {
     if AppConfig.current.isLocal {
       browseOpts.downloadFilter = .all
     }
-    guard let loadID = beginLoad(refresh: refresh) else { return }
+    guard let loadID = await beginLoad(refresh: refresh) else { return }
 
     defer {
       if loadID == pagination.loadID {
@@ -522,7 +618,8 @@ class BookViewModel {
           let instanceId = AppConfig.current.instanceId
           let filter = browseOpts.downloadFilter
           let result = try await DownloadFilteredRemoteScanner.scan(
-            startPage: remoteScanPage,
+            from: remoteScan,
+            excluding: Set(pagination.currentItems.map(\.id)),
             targetCount: pagination.pageSize,
             fetchPage: { page, size in
               try await SyncService.syncReadListBooks(
@@ -538,8 +635,8 @@ class BookViewModel {
             id: \.id
           )
           guard loadID == pagination.loadID else { return }
-          remoteScanPage = result.nextPage
-          applyPage(ids: result.ids, moreAvailable: result.moreAvailable)
+          remoteScan = result.cursor
+          applyPage(ids: result.ids, moreAvailable: result.cursor.hasMore)
           return
         }
         let page = try await SyncService.syncReadListBooks(
@@ -591,7 +688,7 @@ class BookViewModel {
             let instanceId = AppConfig.current.instanceId
             let filter = browseOpts.downloadFilter
             let result = try await DownloadFilteredRemoteScanner.scan(
-              startPage: 0,
+              coveredPages: remoteScan.nextPage,
               targetCount: windowSize,
               fetchPage: { page, size in
                 try await SyncService.syncReadListBooks(
@@ -606,7 +703,7 @@ class BookViewModel {
               matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
               id: \.id
             )
-            return (result.ids, result.moreAvailable, result.nextPage)
+            return (result.ids, result.cursor.hasMore, result.cursor)
           }
           let page = try await SyncService.syncReadListBooks(
             readListId: readListId,
@@ -638,7 +735,7 @@ class BookViewModel {
     browseOpts: BookBrowseOptions,
     refresh: Bool = false
   ) async {
-    guard let loadID = beginLoad(refresh: refresh) else { return }
+    guard let loadID = await beginLoad(refresh: refresh) else { return }
 
     defer {
       if loadID == pagination.loadID {
@@ -665,7 +762,8 @@ class BookViewModel {
         let filter = browseOpts.downloadFilter
         let sort = remoteOpts.sortQueryValues
         let result = try await DownloadFilteredRemoteScanner.scan(
-          startPage: remoteScanPage,
+          from: remoteScan,
+          excluding: Set(pagination.currentItems.map(\.id)),
           targetCount: pagination.pageSize,
           fetchPage: { page, size in
             try await SyncService.syncSmartListBooks(
@@ -680,8 +778,8 @@ class BookViewModel {
           id: \.id
         )
         guard loadID == pagination.loadID else { return }
-        remoteScanPage = result.nextPage
-        applyPage(ids: result.ids, moreAvailable: result.moreAvailable)
+        remoteScan = result.cursor
+        applyPage(ids: result.ids, moreAvailable: result.cursor.hasMore)
         return
       }
       let page = try await SyncService.syncSmartListBooks(
@@ -720,7 +818,7 @@ class BookViewModel {
             let filter = browseOpts.downloadFilter
             let sort = remoteOpts.sortQueryValues
             let result = try await DownloadFilteredRemoteScanner.scan(
-              startPage: 0,
+              coveredPages: remoteScan.nextPage,
               targetCount: windowSize,
               fetchPage: { page, size in
                 try await SyncService.syncSmartListBooks(
@@ -734,7 +832,7 @@ class BookViewModel {
               matchingIDs: { try await database.filterBookIds($0, matching: filter, instanceId: instanceId) },
               id: \.id
             )
-            return (result.ids, result.moreAvailable, result.nextPage)
+            return (result.ids, result.cursor.hasMore, result.cursor)
           }
           let page = try await SyncService.syncSmartListBooks(
             smartListId: smartListId,

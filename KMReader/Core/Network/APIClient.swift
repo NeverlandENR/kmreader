@@ -5,6 +5,7 @@
 
 import Foundation
 import OSLog
+import os
 
 struct DownloadProgressUserInfo {
   nonisolated static let urlKey = "url"
@@ -31,78 +32,103 @@ nonisolated final class APIClient: Sendable {
     case auth
   }
 
-  private actor OfflineFailureTracker {
-    private var consecutiveFailures = 0
+  /// Shared cache so every server session benefits from the same memory tier.
+  private static let sharedCache = URLCache(
+    memoryCapacity: 50 * 1024 * 1024,  // 50MB memory cache
+    diskCapacity: 0,
+    diskPath: nil
+  )
 
-    func recordSuccess() {
-      consecutiveFailures = 0
-    }
-
-    func shouldSwitchOffline(isAuth: Bool) -> Bool {
-      consecutiveFailures += 1
-      let threshold = isAuth ? 1 : 3
-      return consecutiveFailures >= threshold
-    }
+  private static func makeSessionConfiguration() -> URLSessionConfiguration {
+    let configuration = URLSessionConfiguration.default
+    configuration.urlCache = sharedCache
+    configuration.requestCachePolicy = .useProtocolCachePolicy
+    return configuration
   }
 
-  private let offlineFailureTracker = OfflineFailureTracker()
+  /// Explicit-endpoint login requests run outside any instance session; they
+  /// share the default cookie storage like every `InstanceSession`.
+  private let loginSession = URLSession(
+    configuration: makeSessionConfiguration(),
+    delegate: CustomHeaderRedirectDelegate(),
+    delegateQueue: nil
+  )
 
-  private let sharedSession: URLSession = {
-    let configuration = URLSessionConfiguration.default
-    configuration.urlCache = URLCache(
-      memoryCapacity: 50 * 1024 * 1024,  // 50MB memory cache
-      diskCapacity: 0,
-      diskPath: nil
-    )
-    configuration.requestCachePolicy = .useProtocolCachePolicy
-    return URLSession(configuration: configuration)
-  }()
+  private let activeSession = OSAllocatedUnfairLock<InstanceSession?>(initialState: nil)
 
   private init() {
     self.userAgent = AppConfig.userAgent
   }
 
-  private func currentSession() -> URLSession {
-    sharedSession
+  // MARK: - Server Session Lifecycle
+
+  /// The session for the active instance, created on first use after launch or
+  /// after `endSession()`. It is never replaced behind callers' backs: every
+  /// transition publishes the new `AppConfig.current` and then calls
+  /// `endSession()` or `moveSession()`. In the opposite order, a request between
+  /// the two would open a session for the server or address being left.
+  var session: InstanceSession {
+    activeSession.withLock { active in
+      if let active, active.isActive { return active }
+      let created = Self.makeSession(for: AppConfig.current)
+      active = created
+      return created
+    }
   }
 
-  func setServer(url: String) {
-    // Uphold Current.serverURL's no-trailing-slash invariant: this is the
-    // only post-init write path (Current's inits normalize their own).
-    AppConfig.current.serverURL = Current.normalizeServerURL(url)
-  }
-
-  func setAuthToken(_ token: String?) {
-    AppConfig.current.authToken = token ?? ""
-  }
-
-  // MARK: - Temporary Request (doesn't modify global state)
-
-  /// Execute a temporary request without modifying global APIClient state
-  /// This is useful for login validation where we don't want to affect the current server connection
-  func requestTemporary<T: Decodable>(
-    serverURL: String,
-    path: String,
-    method: String = "GET",
-    authToken: String? = nil,
-    body: Data? = nil,
-    queryItems: [URLQueryItem]? = nil,
-    headers: [String: String]? = nil
-  ) async throws -> T {
-    try await performLoginTemporary(
-      serverURL: serverURL,
-      path: path,
-      method: method,
-      authToken: authToken,
-      body: body,
-      queryItems: queryItems,
-      headers: headers
+  private static func makeSession(for current: Current) -> InstanceSession {
+    InstanceSession(
+      current: current,
+      configuration: makeSessionConfiguration(),
+      delegate: CustomHeaderRedirectDelegate()
     )
   }
 
-  /// Execute a login request specifically to establish session cookies
+  /// Ends the active session once its server was left, cancelling everything it
+  /// still has in flight. A later sign-in gets a new session and is never affected.
+  func endSession() {
+    let previous = activeSession.withLock { active -> InstanceSession? in
+      let previous = active
+      active = nil
+      return previous
+    }
+    previous?.invalidate()
+  }
+
+  /// Follows the signed-in instance to the address, custom headers, or session
+  /// token it now has. Requests in flight are cancelled, but it is still the same
+  /// server, so work that captured the previous session goes on with the new one.
+  /// Other credentials can belong to another account and end the session instead.
+  func moveSession() {
+    let current = AppConfig.current
+    let route = InstanceSession.Route(current)
+    let moved = activeSession.withLock { active -> (from: InstanceSession, to: InstanceSession?)? in
+      guard let previous = active,
+        previous.route != route || previous.sessionToken != current.sessionToken
+      else { return nil }
+      let isSameLogin =
+        previous.route.authMethod == route.authMethod
+        && previous.route.authToken == route.authToken
+      active = isSameLogin ? Self.makeSession(for: current) : nil
+      return (previous, active)
+    }
+    moved?.from.invalidate(successor: moved?.to)
+  }
+
+  /// Whether `session` is still the active session. Identity, not URL matching:
+  /// signing back in to the same address is a different session.
+  func isActive(_ session: InstanceSession) -> Bool {
+    session.isActive && activeSession.withLock { $0 === session }
+  }
+
+  // MARK: - Explicit-Endpoint Requests (login, validation, probes)
+
+  /// Execute a login request against `endpoint` on the shared session to
+  /// establish session cookies, and return the session token it issued (empty
+  /// when none) without touching `AppConfig.current`, which may still belong
+  /// to another server.
   func performLogin(
-    serverURL: String,
+    endpoint: ServerEndpoint,
     path: String,
     method: String = "GET",
     authToken: String,
@@ -111,30 +137,75 @@ nonisolated final class APIClient: Sendable {
     headers: [String: String]? = nil,
     timeout: TimeInterval? = nil,
     maxRetryCount: Int? = nil
-  ) async throws -> User {
+  ) async throws -> (user: User, sessionToken: String) {
     let request = try buildLoginRequest(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: path,
       method: method,
       queryItems: queryItems,
       headers: headers,
       authToken: authToken,
       authMethod: authMethod,
-      useSessionToken: false,
       timeout: timeout
     )
 
     // Explicit credentials: a 401 rejects them, so never re-login with the
     // stored token (which may belong to the outgoing server).
     let (data, httpResponse) = try await executeRequest(
-      request, session: currentSession(), isTemporary: false, requestCategory: .auth,
-      maxRetryCount: maxRetryCount, allowsSessionRefresh: false)
+      request, urlSession: loginSession, isTemporary: false, requestCategory: .auth,
+      maxRetryCount: maxRetryCount, allowsSessionRefresh: false, recordsSessionToken: false)
+    let user: User = try decodeResponse(data: data, httpResponse: httpResponse, request: request)
+    let sessionToken = httpResponse.value(forHTTPHeaderField: "X-Auth-Token") ?? ""
+    return (user, sessionToken)
+  }
+
+  /// Best-effort `POST /api/logout` for a session that has already ended,
+  /// built from its captured route and credentials so it can never reach a
+  /// server signed in afterwards.
+  func performLogout(current: Current) async {
+    guard !current.isLocal, !current.serverURL.isEmpty else { return }
+    do {
+      var request = try buildLoginRequest(
+        endpoint: current.endpoint,
+        path: "/api/logout",
+        method: "POST",
+        authToken: current.authToken,
+        authMethod: current.authMethod,
+        timeout: 3
+      )
+      if !current.sessionToken.isEmpty {
+        request.setValue(current.sessionToken, forHTTPHeaderField: "X-Auth-Token")
+      }
+      let _: EmptyResponse = try await performEphemeral(request, maxRetryCount: 0)
+    } catch {
+      // Local state is already cleared; the server expires the session on its own.
+    }
+  }
+
+  private func performEphemeral<T: Decodable>(
+    _ request: URLRequest, maxRetryCount: Int? = nil
+  ) async throws -> T {
+    let tempSession = URLSession(
+      configuration: {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return config
+      }(),
+      delegate: CustomHeaderRedirectDelegate(),
+      delegateQueue: nil)
+    defer { tempSession.finishTasksAndInvalidate() }
+    let (data, httpResponse) = try await executeRequest(
+      request, urlSession: tempSession, isTemporary: true, requestCategory: .auth,
+      maxRetryCount: maxRetryCount)
     return try decodeResponse(data: data, httpResponse: httpResponse, request: request)
   }
 
-  /// Execute a stateless login request for validation
+  /// Execute a stateless request against `endpoint` on an ephemeral session,
+  /// without touching cookies, cache, or `AppConfig.current`.
   func performLoginTemporary<T: Decodable>(
-    serverURL: String,
+    endpoint: ServerEndpoint,
     path: String,
     method: String = "GET",
     authToken: String? = nil,
@@ -144,15 +215,14 @@ nonisolated final class APIClient: Sendable {
     headers: [String: String]? = nil
   ) async throws -> T {
     let request = try buildLoginRequest(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: path,
       method: method,
       body: body,
       queryItems: queryItems,
       headers: headers,
       authToken: authToken,
-      authMethod: authMethod,
-      useSessionToken: false
+      authMethod: authMethod
     )
 
     // Execute request with temporary session (ephemeral, no persistent cookies)
@@ -163,10 +233,13 @@ nonisolated final class APIClient: Sendable {
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         return config
-      }())
+      }(),
+      delegate: CustomHeaderRedirectDelegate(),
+      delegateQueue: nil)
+    defer { tempSession.finishTasksAndInvalidate() }
 
     let (data, httpResponse) = try await executeRequest(
-      request, session: tempSession, isTemporary: true, requestCategory: .auth)
+      request, urlSession: tempSession, isTemporary: true, requestCategory: .auth)
 
     return try decodeResponse(data: data, httpResponse: httpResponse, request: request)
   }
@@ -256,10 +329,11 @@ nonisolated final class APIClient: Sendable {
     queryItems: [URLQueryItem]? = nil,
     headers: [String: String]? = nil,
     timeout: TimeInterval? = nil,
-    category: RequestCategory = .general
+    category: RequestCategory = .general,
+    session: InstanceSession
   ) throws -> URLRequest {
-    try throwIfLocalInstance()
-    guard var urlComponents = URLComponents(string: AppConfig.current.serverURL + path) else {
+    try throwIfLocalInstance(session: session)
+    guard var urlComponents = URLComponents(string: session.route.serverURL + path) else {
       throw APIError.invalidURL
     }
 
@@ -277,10 +351,35 @@ nonisolated final class APIClient: Sendable {
     request.timeoutInterval = resolveTimeout(timeout, category: category)
 
     configureDefaultHeaders(&request, body: body, headers: headers)
-
-    Self.applyAuthHeaders(to: &request)
+    Self.applyCustomHeaders(session.route.customHeaders, to: &request)
+    Self.applyAuthHeaders(session: session, to: &request)
 
     return request
+  }
+
+  /// Add the active address's custom headers, but only when the request
+  /// targets that address's origin (scheme, host, and port), so secrets
+  /// never leak to another origin. Reserved names were already filtered by
+  /// `CustomHTTPHeader.normalized`; auth headers are applied afterwards
+  /// and always win.
+  nonisolated static func applyCustomHeaders(to request: inout URLRequest) {
+    guard targetsCurrentOrigin(request.url) else { return }
+    applyCustomHeaders(AppConfig.current.customHeaders, to: &request)
+  }
+
+  /// Apply headers belonging to the address the request was explicitly built
+  /// for (login, validation, endpoint probes), without consulting `Current`.
+  nonisolated static func applyCustomHeaders(
+    _ headers: [CustomHTTPHeader], to request: inout URLRequest
+  ) {
+    for header in CustomHTTPHeader.normalized(headers) {
+      request.setValue(header.value, forHTTPHeaderField: header.name)
+    }
+  }
+
+  /// Whether `url` targets the active server address's origin.
+  private nonisolated static func targetsCurrentOrigin(_ url: URL?) -> Bool {
+    HTTPOrigin.allowsScopedHeaders(from: URL(string: AppConfig.current.serverURL), to: url)
   }
 
   /// Add auth headers based on the authentication method.
@@ -293,16 +392,33 @@ nonisolated final class APIClient: Sendable {
   /// Password logins keep relying on the session/cookies only, since
   /// per-request Basic authentication would flood the server auth log.
   ///
-  /// Shared by every outbound request (JSON API, URL-based resource
-  /// downloads, SSE) so all channels authenticate from the same single
-  /// credential source instead of relying on implicit cookie storage.
+  /// Shared by outbound channels outside `InstanceSession` (SSE).
   nonisolated static func applyAuthHeaders(to request: inout URLRequest) {
-    let authMethod = AppConfig.current.authMethod
-    let authToken = AppConfig.current.authToken
+    applyAuthHeaders(
+      authMethod: AppConfig.current.authMethod,
+      authToken: AppConfig.current.authToken,
+      sessionToken: AppConfig.current.sessionToken,
+      to: &request
+    )
+  }
 
+  nonisolated static func applyAuthHeaders(session: InstanceSession, to request: inout URLRequest) {
+    applyAuthHeaders(
+      authMethod: session.route.authMethod,
+      authToken: session.route.authToken,
+      sessionToken: session.sessionToken,
+      to: &request
+    )
+  }
+
+  private nonisolated static func applyAuthHeaders(
+    authMethod: AuthenticationMethod,
+    authToken: String,
+    sessionToken: String,
+    to request: inout URLRequest
+  ) {
     guard !authToken.isEmpty else { return }
 
-    let sessionToken = AppConfig.current.sessionToken
     if !sessionToken.isEmpty {
       request.setValue(sessionToken, forHTTPHeaderField: "X-Auth-Token")
     }
@@ -330,7 +446,7 @@ nonisolated final class APIClient: Sendable {
   }
 
   private func buildLoginRequest(
-    serverURL: String? = nil,
+    endpoint: ServerEndpoint,
     path: String,
     method: String,
     body: Data? = nil,
@@ -338,12 +454,10 @@ nonisolated final class APIClient: Sendable {
     headers: [String: String]? = nil,
     authToken: String? = nil,
     authMethod: AuthenticationMethod? = nil,
-    useSessionToken: Bool = true,
     timeout: TimeInterval? = nil,
     category: RequestCategory = .auth
   ) throws -> URLRequest {
-    let baseURL = (serverURL ?? AppConfig.current.serverURL).trimmingCharacters(
-      in: .whitespacesAndNewlines)
+    let baseURL = endpoint.normalizedURL
     var urlString = baseURL
     if !urlString.hasSuffix("/") {
       urlString += "/"
@@ -369,27 +483,33 @@ nonisolated final class APIClient: Sendable {
     request.timeoutInterval = resolveTimeout(timeout, category: category)
 
     configureDefaultHeaders(&request, body: body, headers: headers)
+    Self.applyCustomHeaders(endpoint.customHeaders, to: &request)
 
-    // Add auth header based on the authentication method
+    // Login-style requests always authenticate with the explicit credentials, never
+    // the stored session token (logout sets `X-Auth-Token` itself).
     if let token = authToken, !token.isEmpty {
-      let method = authMethod ?? AppConfig.current.authMethod
-
-      // Common logic: Prioritize session token if available and requested
-      let sessionToken = AppConfig.current.sessionToken
-      if useSessionToken && !sessionToken.isEmpty {
-        request.setValue(sessionToken, forHTTPHeaderField: "X-Auth-Token")
-      } else {
-        // Fallback to specific auth headers if session token is not used or available
-        switch method {
-        case .basicAuth:
-          request.setValue("Basic \(token)", forHTTPHeaderField: "Authorization")
-        case .apiKey:
-          request.setValue(token, forHTTPHeaderField: "X-API-Key")
-        }
+      switch authMethod ?? AppConfig.current.authMethod {
+      case .basicAuth:
+        request.setValue("Basic \(token)", forHTTPHeaderField: "Authorization")
+      case .apiKey:
+        request.setValue(token, forHTTPHeaderField: "X-API-Key")
       }
     }
 
     return request
+  }
+
+  /// Re-login request used after a 401 to refresh this session.
+  private func buildSessionRefreshRequest(session: InstanceSession) throws -> URLRequest {
+    try buildLoginRequest(
+      endpoint: session.route.endpoint,
+      path: "/api/v2/users/me",
+      method: "GET",
+      queryItems: [URLQueryItem(name: "remember-me", value: "true")],
+      headers: ["X-Auth-Token": ""],
+      authToken: session.route.authToken,
+      authMethod: session.route.authMethod
+    )
   }
 
   private func buildRequest(
@@ -397,15 +517,19 @@ nonisolated final class APIClient: Sendable {
     method: String,
     body: Data? = nil,
     headers: [String: String]? = nil,
-    category: RequestCategory = .general
+    category: RequestCategory = .general,
+    session: InstanceSession
   ) throws -> URLRequest {
-    try throwIfLocalInstance()
+    try throwIfLocalInstance(session: session)
     var request = URLRequest(url: url)
     request.httpMethod = method
     request.httpBody = body
     request.timeoutInterval = resolveTimeout(nil, category: category)
     configureDefaultHeaders(&request, body: body, headers: headers)
-    Self.applyAuthHeaders(to: &request)
+    if HTTPOrigin.allowsScopedHeaders(from: URL(string: session.route.serverURL), to: url) {
+      Self.applyCustomHeaders(session.route.customHeaders, to: &request)
+    }
+    Self.applyAuthHeaders(session: session, to: &request)
     return request
   }
 
@@ -425,48 +549,30 @@ nonisolated final class APIClient: Sendable {
     }
   }
 
-  /// Actor to synchronize concurrent re-login attempts
-  private actor ReLoginActor {
-    private var reLoginTask: Task<(Data, HTTPURLResponse), Error>?
-
-    func getReLoginTask(
-      perform: @Sendable @escaping () async throws -> (Data, HTTPURLResponse)
-    ) async throws -> (Data, HTTPURLResponse) {
-      // If there's already a re-login in progress, wait for it
-      if let task = reLoginTask {
-        return try await task.value
-      }
-
-      // Start a new re-login task
-      let task = Task {
-        defer { reLoginTask = nil }
-        return try await perform()
-      }
-
-      reLoginTask = task
-      return try await task.value
-    }
-  }
-
-  private let reLoginActor = ReLoginActor()
-
+  /// Executes a request on `serverSession` (or an explicit `urlSession` for
+  /// login and temporary requests). A request whose server session has ended
+  /// always fails with `CancellationError` — before it is sent, while it is
+  /// in flight, or right after it answers.
   private func executeRequest(
     _ request: URLRequest,
-    session: URLSession? = nil,
+    serverSession: InstanceSession? = nil,
+    urlSession: URLSession? = nil,
     isTemporary: Bool = false,
     requestCategory: RequestCategory = .general,
     retryCount: Int = 0,
     maxRetryCount: Int? = nil,
     allowsSessionRefresh: Bool = true,
+    recordsSessionToken: Bool = true,
     onProgress: ProgressHandler? = nil
   ) async throws -> (data: Data, response: HTTPURLResponse) {
+    try serverSession?.requireActive()
     let method = request.httpMethod ?? "GET"
     let urlString = request.url?.absoluteString ?? ""
     let prefix = isTemporary ? "[TEMP] " : ""
     logger.info("📡 \(prefix)\(method) \(urlString)")
 
     let startTime = Date()
-    let sessionToUse = session ?? currentSession()
+    let sessionToUse = urlSession ?? serverSession?.urlSession ?? loginSession
     let effectiveMaxRetryCount = maxRetryCount ?? AppConfig.apiRetryCount
 
     struct FetchResult {
@@ -553,6 +659,19 @@ nonisolated final class APIClient: Sendable {
 
         func urlSession(
           _ session: URLSession,
+          task: URLSessionTask,
+          willPerformHTTPRedirection response: HTTPURLResponse,
+          newRequest request: URLRequest,
+          completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+          completionHandler(
+            CustomHeaderRedirectDelegate.strippingSensitiveHeaders(
+              from: request,
+              originalURL: task.originalRequest?.url))
+        }
+
+        func urlSession(
+          _ session: URLSession,
           dataTask: URLSessionDataTask,
           didReceive response: URLResponse,
           completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
@@ -604,12 +723,19 @@ nonisolated final class APIClient: Sendable {
         delegate: delegate,
         delegateQueue: delegateQueue
       )
+      serverSession?.registerAuxiliarySession(progressSession)
+      defer { serverSession?.unregisterAuxiliarySession(progressSession) }
 
       return try await withCheckedThrowingContinuation { continuation in
         Task {
           await state.setContinuation(continuation)
-          let task = progressSession.dataTask(with: request)
-          task.resume()
+          do {
+            try Self.makeTask(in: progressSession, of: serverSession) {
+              $0.dataTask(with: request)
+            }.resume()
+          } catch {
+            await state.fail(error)
+          }
         }
       }
     }
@@ -629,7 +755,12 @@ nonisolated final class APIClient: Sendable {
         return result
       }
 
-      let (data, response) = try await sessionToUse.data(for: request)
+      let (data, response) =
+        if let serverSession {
+          try await serverSession.data(for: request)
+        } else {
+          try await sessionToUse.data(for: request)
+        }
 
       guard let httpResponse = response as? HTTPURLResponse else {
         logger.error("❌ Invalid response from \(urlString)")
@@ -649,8 +780,14 @@ nonisolated final class APIClient: Sendable {
       let statusEmoji = (200...299).contains(httpResponse.statusCode) ? "✅" : "❌"
       let durationMs = String(format: "%.2f", duration * 1000)
 
-      if !isTemporary, let sessionToken = httpResponse.value(forHTTPHeaderField: "X-Auth-Token") {
-        await Self.recordSessionTokenIfCurrent(sessionToken, for: request.url)
+      // A response that raced session invalidation is not processed.
+      try serverSession?.requireActive()
+
+      if !isTemporary, recordsSessionToken,
+        let serverSession,
+        let sessionToken = httpResponse.value(forHTTPHeaderField: "X-Auth-Token")
+      {
+        await recordSessionToken(sessionToken, for: serverSession)
       }
 
       logger.info(
@@ -658,56 +795,49 @@ nonisolated final class APIClient: Sendable {
       )
 
       guard (200...299).contains(httpResponse.statusCode) else {
-        if httpResponse.statusCode == 401 && retryCount == 0 && !isTemporary && allowsSessionRefresh
-          && AppConfig.current.authMethod != .apiKey && Self.targetsCurrentServer(request.url)
+        if httpResponse.statusCode == 401 && retryCount == 0 && !isTemporary && allowsSessionRefresh,
+          let serverSession, isActive(serverSession),
+          serverSession.route.authMethod != .apiKey, !serverSession.route.authToken.isEmpty
         {
-          let token = AppConfig.current.authToken
-          if !token.isEmpty {
-            logger.info("🔒 Unauthorized, attempting re-login to refresh session...")
+          logger.info("🔒 Unauthorized, attempting re-login to refresh session...")
 
-            do {
-              let loginRequest = try buildLoginRequest(
-                path: "/api/v2/users/me",
-                method: "GET",
-                queryItems: [URLQueryItem(name: "remember-me", value: "true")],
-                headers: ["X-Auth-Token": ""],
-                authToken: token,
-                useSessionToken: false
-              )
+          do {
+            let loginRequest = try buildSessionRefreshRequest(session: serverSession)
 
-              _ = try await reLoginActor.getReLoginTask { [weak self] in
-                guard let self = self else {
-                  throw APIError.networkError(
-                    AppErrorType.missingRequiredData(message: "APIClient deallocated"),
-                    url: urlString
-                  )
-                }
-                return try await self.executeRequest(
-                  loginRequest,
-                  session: sessionToUse,
-                  isTemporary: false,
-                  requestCategory: .auth,
-                  retryCount: 1,
-                  maxRetryCount: maxRetryCount
-                )
-              }
-
-              logger.info("✅ Re-login successful, retrying original request...")
-              if let onProgress {
-                onProgress(0, expectedBytes)
-              }
-              return try await executeRequest(
-                request,
-                session: sessionToUse,
+            _ = try await serverSession.reLoginCoordinator.run { [weak self] in
+              guard let self else { throw CancellationError() }
+              return try await self.executeRequest(
+                loginRequest,
+                serverSession: serverSession,
                 isTemporary: false,
-                requestCategory: requestCategory,
+                requestCategory: .auth,
                 retryCount: 1,
-                maxRetryCount: maxRetryCount,
-                onProgress: onProgress
+                maxRetryCount: maxRetryCount
               )
-            } catch {
-              logger.error("❌ Re-login failed: \(error.localizedDescription)")
             }
+
+            logger.info("✅ Re-login successful, retrying original request...")
+            if let onProgress {
+              onProgress(0, expectedBytes)
+            }
+            var retryRequest = request
+            Self.applyAuthHeaders(session: serverSession, to: &retryRequest)
+            return try await executeRequest(
+              retryRequest,
+              serverSession: serverSession,
+              isTemporary: false,
+              requestCategory: requestCategory,
+              retryCount: 1,
+              maxRetryCount: maxRetryCount,
+              onProgress: onProgress
+            )
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch APIError.networkError(let error, let url) {
+            // Nobody refused the login, so this must not surface as unauthorized.
+            throw APIError.networkError(error, url: url)
+          } catch {
+            logger.error("❌ Re-login failed: \(error.localizedDescription)")
           }
         }
 
@@ -743,7 +873,8 @@ nonisolated final class APIClient: Sendable {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             return try await executeRequest(
               request,
-              session: session,
+              serverSession: serverSession,
+              urlSession: urlSession,
               isTemporary: isTemporary,
               requestCategory: requestCategory,
               retryCount: retryCount + 1,
@@ -764,34 +895,40 @@ nonisolated final class APIClient: Sendable {
         }
       }
 
-      await offlineFailureTracker.recordSuccess()
+      await serverSession?.failureTracker.recordSuccess()
       return (data, httpResponse)
     } catch let error as APIError {
       throw error
+    } catch is CancellationError {
+      throw CancellationError()
     } catch let appError as AppErrorType {
+      try serverSession?.requireActive()
       logger.error("❌ Network error for \(urlString): \(appError.description)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(appError, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(appError, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(appError, url: urlString)
     } catch let nsError as NSError where nsError.domain == NSURLErrorDomain {
+      try serverSession?.requireActive()
       let appError = AppErrorType.from(nsError)
       logger.error("❌ Network error for \(urlString): \(appError.description)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(nsError, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(nsError, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(appError, url: urlString)
     } catch {
-      if retryCount < effectiveMaxRetryCount && !(error is CancellationError) {
+      try serverSession?.requireActive()
+      if retryCount < effectiveMaxRetryCount {
         logger.warning(
           "⚠️ Request failed, retrying (\(retryCount + 1)/\(effectiveMaxRetryCount)): \(error.localizedDescription)"
         )
         try? await Task.sleep(nanoseconds: 1_000_000_000)
         return try await executeRequest(
           request,
-          session: session,
+          serverSession: serverSession,
+          urlSession: urlSession,
           isTemporary: isTemporary,
           requestCategory: requestCategory,
           retryCount: retryCount + 1,
@@ -801,12 +938,21 @@ nonisolated final class APIClient: Sendable {
       }
 
       logger.error("❌ Network error for \(urlString): \(error.localizedDescription)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(error, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(error, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(error, url: urlString)
     }
+  }
+
+  /// Creates a task in `urlSession`, which is derived from `serverSession` if there is one.
+  private static func makeTask<T: URLSessionTask>(
+    in urlSession: URLSession, of serverSession: InstanceSession?,
+    _ create: @Sendable (URLSession) -> T
+  ) throws -> T {
+    guard let serverSession else { return create(urlSession) }
+    return try serverSession.makeTask(in: urlSession, create)
   }
 
   private struct DownloadFileResult {
@@ -819,20 +965,21 @@ nonisolated final class APIClient: Sendable {
   private func executeDownloadRequest(
     _ request: URLRequest,
     destinationURL: URL,
-    session: URLSession? = nil,
+    serverSession: InstanceSession? = nil,
     isTemporary: Bool = false,
     requestCategory: RequestCategory = .download,
     retryCount: Int = 0,
     maxRetryCount: Int? = nil,
     onProgress: ProgressHandler? = nil
   ) async throws -> HTTPURLResponse {
+    try serverSession?.requireActive()
     let method = request.httpMethod ?? "GET"
     let urlString = request.url?.absoluteString ?? ""
     let prefix = isTemporary ? "[TEMP] " : ""
     logger.info("📡 \(prefix)\(method) \(urlString)")
 
     let startTime = Date()
-    let sessionToUse = session ?? currentSession()
+    let sessionToUse = serverSession?.urlSession ?? loginSession
     let effectiveMaxRetryCount = maxRetryCount ?? AppConfig.apiRetryCount
     let temporaryURL = makeTemporaryDownloadURL(for: destinationURL)
 
@@ -950,6 +1097,19 @@ nonisolated final class APIClient: Sendable {
 
       func urlSession(
         _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+      ) {
+        completionHandler(
+          CustomHeaderRedirectDelegate.strippingSensitiveHeaders(
+            from: request,
+            originalURL: task.originalRequest?.url))
+      }
+
+      func urlSession(
+        _ session: URLSession,
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
       ) {
@@ -1020,12 +1180,19 @@ nonisolated final class APIClient: Sendable {
         delegate: delegate,
         delegateQueue: delegateQueue
       )
+      serverSession?.registerAuxiliarySession(downloadSession)
+      defer { serverSession?.unregisterAuxiliarySession(downloadSession) }
 
       let result = try await withCheckedThrowingContinuation { continuation in
         Task {
           await state.setContinuation(continuation)
-          let task = downloadSession.downloadTask(with: request)
-          task.resume()
+          do {
+            try Self.makeTask(in: downloadSession, of: serverSession) {
+              $0.downloadTask(with: request)
+            }.resume()
+          } catch {
+            await state.handleComplete(error, response: nil)
+          }
         }
       }
 
@@ -1034,8 +1201,12 @@ nonisolated final class APIClient: Sendable {
       let statusEmoji = (200...299).contains(httpResponse.statusCode) ? "✅" : "❌"
       let durationMs = String(format: "%.2f", duration * 1000)
 
-      if !isTemporary, let sessionToken = httpResponse.value(forHTTPHeaderField: "X-Auth-Token") {
-        await Self.recordSessionTokenIfCurrent(sessionToken, for: request.url)
+      try serverSession?.requireActive()
+
+      if !isTemporary, let serverSession,
+        let sessionToken = httpResponse.value(forHTTPHeaderField: "X-Auth-Token")
+      {
+        await recordSessionToken(sessionToken, for: serverSession)
       }
 
       logger.info(
@@ -1046,54 +1217,47 @@ nonisolated final class APIClient: Sendable {
         let responseBody = try? String(contentsOf: result.temporaryURL, encoding: .utf8)
         try? FileManager.default.removeItem(at: result.temporaryURL)
 
-        if httpResponse.statusCode == 401 && retryCount == 0 && !isTemporary
-          && AppConfig.current.authMethod != .apiKey && Self.targetsCurrentServer(request.url)
+        if httpResponse.statusCode == 401 && retryCount == 0 && !isTemporary,
+          let serverSession, isActive(serverSession),
+          serverSession.route.authMethod != .apiKey, !serverSession.route.authToken.isEmpty
         {
-          let token = AppConfig.current.authToken
-          if !token.isEmpty {
-            logger.info("🔒 Unauthorized, attempting re-login to refresh session...")
-            do {
-              let loginRequest = try buildLoginRequest(
-                path: "/api/v2/users/me",
-                method: "GET",
-                queryItems: [URLQueryItem(name: "remember-me", value: "true")],
-                headers: ["X-Auth-Token": ""],
-                authToken: token,
-                useSessionToken: false
-              )
+          logger.info("🔒 Unauthorized, attempting re-login to refresh session...")
+          do {
+            let loginRequest = try buildSessionRefreshRequest(session: serverSession)
 
-              _ = try await reLoginActor.getReLoginTask { [weak self] in
-                guard let self = self else {
-                  throw APIError.networkError(
-                    AppErrorType.missingRequiredData(message: "APIClient deallocated"),
-                    url: urlString
-                  )
-                }
-                return try await self.executeRequest(
-                  loginRequest,
-                  session: sessionToUse,
-                  isTemporary: false,
-                  requestCategory: .auth,
-                  retryCount: 1,
-                  maxRetryCount: maxRetryCount
-                )
-              }
-
-              logger.info("✅ Re-login successful, retrying original file download...")
-              onProgress?(0, result.expectedBytes)
-              return try await executeDownloadRequest(
-                request,
-                destinationURL: destinationURL,
-                session: sessionToUse,
+            _ = try await serverSession.reLoginCoordinator.run { [weak self] in
+              guard let self else { throw CancellationError() }
+              return try await self.executeRequest(
+                loginRequest,
+                serverSession: serverSession,
                 isTemporary: false,
-                requestCategory: requestCategory,
+                requestCategory: .auth,
                 retryCount: 1,
-                maxRetryCount: maxRetryCount,
-                onProgress: onProgress
+                maxRetryCount: maxRetryCount
               )
-            } catch {
-              logger.error("❌ Re-login failed: \(error.localizedDescription)")
             }
+
+            logger.info("✅ Re-login successful, retrying original file download...")
+            onProgress?(0, result.expectedBytes)
+            var retryRequest = request
+            Self.applyAuthHeaders(session: serverSession, to: &retryRequest)
+            return try await executeDownloadRequest(
+              retryRequest,
+              destinationURL: destinationURL,
+              serverSession: serverSession,
+              isTemporary: false,
+              requestCategory: requestCategory,
+              retryCount: 1,
+              maxRetryCount: maxRetryCount,
+              onProgress: onProgress
+            )
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch APIError.networkError(let error, let url) {
+            // Nobody refused the login, so this must not surface as unauthorized.
+            throw APIError.networkError(error, url: url)
+          } catch {
+            logger.error("❌ Re-login failed: \(error.localizedDescription)")
           }
         }
 
@@ -1124,7 +1288,7 @@ nonisolated final class APIClient: Sendable {
             return try await executeDownloadRequest(
               request,
               destinationURL: destinationURL,
-              session: session,
+              serverSession: serverSession,
               isTemporary: isTemporary,
               requestCategory: requestCategory,
               retryCount: retryCount + 1,
@@ -1160,31 +1324,37 @@ nonisolated final class APIClient: Sendable {
       )
       logger.info("\(httpResponse.statusCode) \(method) \(urlString) [\(dataSize)]")
 
-      await offlineFailureTracker.recordSuccess()
+      await serverSession?.failureTracker.recordSuccess()
       return httpResponse
     } catch let error as APIError {
       try? FileManager.default.removeItem(at: temporaryURL)
       throw error
+    } catch is CancellationError {
+      try? FileManager.default.removeItem(at: temporaryURL)
+      throw CancellationError()
     } catch let appError as AppErrorType {
       try? FileManager.default.removeItem(at: temporaryURL)
+      try serverSession?.requireActive()
       logger.error("❌ Network error for \(urlString): \(appError.description)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(appError, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(appError, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(appError, url: urlString)
     } catch let nsError as NSError where nsError.domain == NSURLErrorDomain {
       try? FileManager.default.removeItem(at: temporaryURL)
+      try serverSession?.requireActive()
       let appError = AppErrorType.from(nsError)
       logger.error("❌ Network error for \(urlString): \(appError.description)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(nsError, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(nsError, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(appError, url: urlString)
     } catch {
       try? FileManager.default.removeItem(at: temporaryURL)
-      if retryCount < effectiveMaxRetryCount && !(error is CancellationError) {
+      try serverSession?.requireActive()
+      if retryCount < effectiveMaxRetryCount {
         logger.warning(
           "⚠️ File download failed, retrying (\(retryCount + 1)/\(effectiveMaxRetryCount)): \(error.localizedDescription)"
         )
@@ -1192,7 +1362,7 @@ nonisolated final class APIClient: Sendable {
         return try await executeDownloadRequest(
           request,
           destinationURL: destinationURL,
-          session: session,
+          serverSession: serverSession,
           isTemporary: isTemporary,
           requestCategory: requestCategory,
           retryCount: retryCount + 1,
@@ -1202,40 +1372,31 @@ nonisolated final class APIClient: Sendable {
       }
 
       logger.error("❌ Network error for \(urlString): \(error.localizedDescription)")
-      let shouldHandleOffline = !isTemporary && requestCategory != .download
-      if shouldHandleOffline {
-        await handleNetworkError(error, requestURL: request.url, requestCategory: requestCategory)
+      if !isTemporary, requestCategory != .download, let serverSession {
+        await handleNetworkError(error, serverSession: serverSession, requestCategory: requestCategory)
+        try serverSession.requireActive()
       }
       throw APIError.networkError(error, url: urlString)
     }
   }
 
-  /// True only while `url` still points at the active base URL. A late
-  /// response or failure from a request sent to a previous endpoint must not
-  /// mutate session tokens or drive offline/failover decisions for the new
-  /// endpoint.
-  nonisolated static func targetsCurrentServer(_ url: URL?) -> Bool {
-    guard let urlString = url?.absoluteString else { return false }
-    let base = AppConfig.current.serverURL
-    guard !base.isEmpty else { return false }
-    return urlString == base || urlString.hasPrefix(base + "/")
-  }
-
+  /// Mirrors a refreshed session token into `AppConfig.current` only while
+  /// `session` is still the active one.
   @MainActor
-  private static func recordSessionTokenIfCurrent(_ sessionToken: String, for url: URL?) {
-    guard targetsCurrentServer(url), AppConfig.current.sessionToken != sessionToken else { return }
+  private func recordSessionToken(_ sessionToken: String, for session: InstanceSession) {
+    guard isActive(session), session.updateSessionToken(sessionToken) else { return }
     AppConfig.current.sessionToken = sessionToken
   }
 
   @MainActor
   private func handleNetworkError(
     _ error: Error,
-    requestURL: URL?,
+    serverSession: InstanceSession,
     requestCategory: RequestCategory
   ) async {
-    // Only switch to offline mode if not already offline
-    guard !AppConfig.isOffline else { return }
-    guard Self.targetsCurrentServer(requestURL) else { return }
+    // Only switch to offline mode if not already offline, and only for a
+    // session that is still active.
+    guard !AppConfig.isOffline, isActive(serverSession) else { return }
 
     // Identify if the error is a network connectivity issue
     let isConnectivityIssue: Bool
@@ -1266,16 +1427,17 @@ nonisolated final class APIClient: Sendable {
       if ServerEndpointSwitchService.shared.isHandlingConnectionChange {
         return
       }
-      let shouldSwitch = await offlineFailureTracker.shouldSwitchOffline(
+      let shouldSwitch = await serverSession.failureTracker.shouldSwitchOffline(
         isAuth: requestCategory == .auth
       )
-      guard shouldSwitch else { return }
+      guard shouldSwitch, isActive(serverSession) else { return }
       if await ServerEndpointSwitchService.shared.attemptFailover() {
-        await offlineFailureTracker.recordSuccess()
+        await serverSession.failureTracker.recordSuccess()
         return
       }
+      // Failover replaces the session on success; a logout or switch ends it.
+      guard isActive(serverSession), !AppConfig.isOffline else { return }
       logger.info("🔌 Network issue detected, automatically switching to offline mode")
-      guard !AppConfig.isOffline else { return }
       AppConfig.enterAutoOfflineMode()
       await SSEService.shared.disconnect()
       ErrorManager.shared.notify(
@@ -1296,14 +1458,17 @@ nonisolated final class APIClient: Sendable {
   /// Hard transport gate for the server-less local instance. Unlike
   /// `throwIfOffline`, `bypassOfflineCheck` must never bypass this.
   private func throwIfLocalInstance(
+    session: InstanceSession,
     file: StaticString = #fileID,
     line: UInt = #line
   ) throws {
-    guard AppConfig.current.isLocal else { return }
+    guard session.isLocal else { return }
     logger.error("🚫 Blocked network request on local-only instance at \(file):\(line)")
     throw APIError.noServer
   }
 
+  /// Runs a request on `session` (the active session when omitted). Multi-step
+  /// work passes its captured session so leaving the server ends the flow.
   func request<T: Decodable>(
     path: String,
     method: String = "GET",
@@ -1313,9 +1478,11 @@ nonisolated final class APIClient: Sendable {
     bypassOfflineCheck: Bool = false,
     timeout: TimeInterval? = nil,
     maxRetryCount: Int? = nil,
-    category: RequestCategory = .general
+    category: RequestCategory = .general,
+    session: InstanceSession? = nil
   ) async throws -> T {
-    try throwIfLocalInstance()
+    let session = try (session ?? self.session).requireLatestActive()
+    try throwIfLocalInstance(session: session)
     if !bypassOfflineCheck {
       try throwIfOffline()
     }
@@ -1327,10 +1494,12 @@ nonisolated final class APIClient: Sendable {
       queryItems: queryItems,
       headers: headers,
       timeout: timeout,
-      category: category
+      category: category,
+      session: session
     )
     let (data, httpResponse) = try await executeRequest(
       urlRequest,
+      serverSession: session,
       requestCategory: category,
       maxRetryCount: maxRetryCount
     )
@@ -1344,8 +1513,11 @@ nonisolated final class APIClient: Sendable {
     body: Data? = nil,
     queryItems: [URLQueryItem]? = nil,
     headers: [String: String]? = nil,
-    category: RequestCategory = .general
+    category: RequestCategory = .general,
+    session: InstanceSession? = nil
   ) async throws -> T? {
+    let session = try (session ?? self.session).requireLatestActive()
+    try throwIfLocalInstance(session: session)
     try throwIfOffline()
 
     let urlRequest = try buildRequest(
@@ -1354,9 +1526,11 @@ nonisolated final class APIClient: Sendable {
       body: body,
       queryItems: queryItems,
       headers: headers,
-      category: category
+      category: category,
+      session: session
     )
-    let (data, httpResponse) = try await executeRequest(urlRequest, requestCategory: category)
+    let (data, httpResponse) = try await executeRequest(
+      urlRequest, serverSession: session, requestCategory: category)
 
     if httpResponse.statusCode == 204 || data.isEmpty {
       return nil
@@ -1376,14 +1550,17 @@ nonisolated final class APIClient: Sendable {
   func requestData(
     path: String,
     method: String = "GET",
-    headers: [String: String]? = nil
+    headers: [String: String]? = nil,
+    session: InstanceSession? = nil
   ) async throws -> (data: Data, contentType: String?, suggestedFilename: String?) {
-    try throwIfLocalInstance()
+    let session = try (session ?? self.session).requireLatestActive()
+    try throwIfLocalInstance(session: session)
     try throwIfOffline()
 
     let urlRequest = try buildRequest(
-      path: path, method: method, headers: headers, category: .download)
-    let (data, httpResponse) = try await executeRequest(urlRequest, requestCategory: .download)
+      path: path, method: method, headers: headers, category: .download, session: session)
+    let (data, httpResponse) = try await executeRequest(
+      urlRequest, serverSession: session, requestCategory: .download)
 
     return logAndExtractDataResponse(data: data, response: httpResponse, request: urlRequest)
   }
@@ -1393,21 +1570,25 @@ nonisolated final class APIClient: Sendable {
     progressKey: String,
     destinationURL: URL,
     method: String = "GET",
-    headers: [String: String]? = nil
+    headers: [String: String]? = nil,
+    session: InstanceSession? = nil
   ) async throws -> (contentType: String?, suggestedFilename: String?) {
-    try throwIfLocalInstance()
+    let session = try (session ?? self.session).requireLatestActive()
+    try throwIfLocalInstance(session: session)
     try throwIfOffline()
 
     let urlRequest = try buildRequest(
       path: path,
       method: method,
       headers: headers,
-      category: .download
+      category: .download,
+      session: session
     )
     let urlString = urlRequest.url?.absoluteString ?? ""
     let httpResponse = try await executeDownloadRequest(
       urlRequest,
       destinationURL: destinationURL,
+      serverSession: session,
       requestCategory: .download,
       onProgress: { received, expected in
         Task { @MainActor in
@@ -1434,13 +1615,17 @@ nonisolated final class APIClient: Sendable {
   func requestData(
     url: URL,
     method: String = "GET",
-    headers: [String: String]? = nil
+    headers: [String: String]? = nil,
+    session: InstanceSession? = nil
   ) async throws -> (data: Data, contentType: String?, suggestedFilename: String?) {
-    try throwIfLocalInstance()
+    let session = try (session ?? self.session).requireLatestActive()
+    try throwIfLocalInstance(session: session)
     try throwIfOffline()
 
-    let urlRequest = try buildRequest(url: url, method: method, headers: headers, category: .download)
-    let (data, httpResponse) = try await executeRequest(urlRequest, requestCategory: .download)
+    let urlRequest = try buildRequest(
+      url: url, method: method, headers: headers, category: .download, session: session)
+    let (data, httpResponse) = try await executeRequest(
+      urlRequest, serverSession: session, requestCategory: .download)
     return logAndExtractDataResponse(data: data, response: httpResponse, request: urlRequest)
   }
 

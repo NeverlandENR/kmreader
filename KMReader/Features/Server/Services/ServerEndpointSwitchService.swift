@@ -70,10 +70,14 @@ final class ServerEndpointSwitchService {
       previous.authToken == instance.authToken, previous.authMethod == instance.authMethod,
       !AppConfig.isOffline, reason == .manual
     {
-      if previous.serverDisplayName != instance.displayName {
+      if previous.serverDisplayName != instance.displayName
+        || previous.customHeaders != CustomHTTPHeader.normalized(endpoint.customHeaders)
+      {
         var updated = previous
         updated.serverDisplayName = instance.displayName
+        updated.setRoute(to: endpoint)
         AppConfig.current = updated
+        APIClient.shared.moveSession()
       }
       return true
     }
@@ -84,24 +88,25 @@ final class ServerEndpointSwitchService {
     do {
       // Session tokens are host-specific; establish a fresh session on the
       // target endpoint so API-key requests don't re-authenticate per request.
-      let user = try await AuthService.establishSession(
-        serverURL: targetURL,
+      let session = try await AuthService.establishSession(
+        endpoint: endpoint,
         authToken: instance.authToken,
         authMethod: instance.authMethod,
         timeout: AppConfig.authTimeout
       )
 
       guard AppConfig.isLoggedIn, AppConfig.current.instanceId == instance.instanceId else {
-        AppConfig.current = previous
         return false
       }
       var updated = AppConfig.current
-      updated.serverURL = targetURL
+      updated.setRoute(to: endpoint)
       updated.authToken = instance.authToken
       updated.authMethod = instance.authMethod
+      updated.sessionToken = session.sessionToken
       updated.serverDisplayName = instance.displayName
-      updated.updateMetadata(from: user)
+      updated.updateMetadata(from: session.user)
       AppConfig.current = updated
+      APIClient.shared.moveSession()
 
       if AppConfig.isOffline {
         AppConfig.exitOfflineMode()
@@ -136,7 +141,6 @@ final class ServerEndpointSwitchService {
       await DashboardSectionRefreshNotifier.postAll(source: .auto, reason: "Endpoint switched")
       return true
     } catch {
-      AppConfig.current = previous
       if reason == .manual {
         if let apiError = error as? APIError, case .networkError = apiError {
           ErrorManager.shared.notify(message: String(localized: "Server unreachable"))

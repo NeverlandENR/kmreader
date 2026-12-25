@@ -52,6 +52,10 @@ actor OfflineManager {
       kind: DownloadContentKind
     )
     var backgroundDownloadInfo: [String: BackgroundDownloadInfo] = [:]
+    var backgroundDownloadAttemptIDs: [String: UUID] = [:]
+    /// Books suspended by an instance switch in this session. Late callbacks for them
+    /// are ignored until a new attempt registers, so they cannot restart the queue.
+    var suspendedBackgroundBookIds: Set<String> = []
     var backgroundDownloadTotalTasks: [String: Int] = [:]
     var backgroundDownloadCompletedTasks: [String: Int] = [:]
     var backgroundDownloadFinalizingBooks: Set<String> = []
@@ -104,19 +108,19 @@ actor OfflineManager {
       let manager = await BackgroundDownloadManager.shared
 
       await MainActor.run {
-        manager.onDownloadComplete = { [weak self] bookId, pageNumber, fileURL in
+        manager.onDownloadComplete = { [weak self] bookId, pageNumber, fileURL, attemptID in
           guard let self = self else { return }
           Task {
             await self.handleBackgroundDownloadComplete(
-              bookId: bookId, pageNumber: pageNumber, fileURL: fileURL)
+              bookId: bookId, pageNumber: pageNumber, fileURL: fileURL, attemptID: attemptID)
           }
         }
 
-        manager.onDownloadFailed = { [weak self] bookId, pageNumber, error in
+        manager.onDownloadFailed = { [weak self] bookId, pageNumber, error, attemptID in
           guard let self = self else { return }
           Task {
             await self.handleBackgroundDownloadFailed(
-              bookId: bookId, pageNumber: pageNumber, error: error)
+              bookId: bookId, pageNumber: pageNumber, error: error, attemptID: attemptID)
           }
         }
 
@@ -131,10 +135,10 @@ actor OfflineManager {
           }
         }
 
-        manager.onAllDownloadsComplete = { [weak self] bookId in
+        manager.onAllDownloadsComplete = { [weak self] bookId, attemptID in
           guard let self = self else { return }
           Task {
-            await self.handleAllBackgroundDownloadsComplete(bookId: bookId)
+            await self.handleAllBackgroundDownloadsComplete(bookId: bookId, attemptID: attemptID)
           }
         }
       }
@@ -333,52 +337,96 @@ actor OfflineManager {
     )
   }
 
-  /// Returns true when the server has confirmed the book no longer exists (HTTP 404).
-  /// This happens when a file is replaced server-side and Komga issues a new book UUID,
-  /// leaving the previously-cached UUID orphaned.
-  nonisolated func isPermanentNotFound(_ error: Error) -> Bool {
-    if let apiError = error as? APIError, case .notFound = apiError {
-      return true
-    }
-    return false
+  /// What a failed download means for its book.
+  enum DownloadFailureOutcome {
+    /// The failure says nothing about the book: its server is no longer the current one, refuses
+    /// the login, asks to slow down, or doesn't answer at all.
+    case keepPending
+    /// The server answers and no longer has the book.
+    case remove
+    /// The book can't be downloaded, although the server answers and still lists it.
+    case fail
   }
 
-  nonisolated func isNetworkRelatedError(_ error: Error) -> Bool {
-    if let apiError = error as? APIError {
-      if case .networkError = apiError { return true }
-      if case .offline = apiError { return true }
+  func failureOutcome(
+    after error: Error, instanceId: String, bookId: String
+  ) async -> DownloadFailureOutcome {
+    guard instanceId == AppConfig.current.instanceId, !AppConfig.isOffline else {
+      return .keepPending
     }
-    if let nsError = error as NSError?, nsError.domain == NSURLErrorDomain {
-      switch nsError.code {
-      case NSURLErrorNotConnectedToInternet,
-        NSURLErrorTimedOut,
-        NSURLErrorCannotFindHost,
-        NSURLErrorCannotConnectToHost,
-        NSURLErrorNetworkConnectionLost,
-        NSURLErrorResourceUnavailable:
-        return true
-      default:
-        return false
+    switch error {
+    case is CancellationError, APIError.networkError(AppErrorType.networkCancelled, url: _):
+      // The request's session was replaced (e.g. an endpoint switch on this same server):
+      // keep the book and its partial files queued instead of failing it.
+      return .keepPending
+    case APIError.offline, APIError.noServer, APIError.unauthorized, APIError.tooManyRequests:
+      return .keepPending
+    case is APIError, is URLError:
+      let isMissing = await isBookMissing(after: error, bookId: bookId)
+      guard await isServerAnswering(), instanceId == AppConfig.current.instanceId else {
+        return .keepPending
       }
+      return isMissing ? .remove : .fail
+    default:
+      return .fail
     }
+  }
+
+  /// Whether the book's own record is gone too. This happens when a file is replaced server-side
+  /// and Komga issues a new book UUID, leaving the previously-cached UUID orphaned. The 404 of a
+  /// file or page doesn't prove it: Komga also sends that for a listed book whose file is missing.
+  private func isBookMissing(after error: Error, bookId: String) async -> Bool {
+    guard case APIError.notFound = error else { return false }
+    do {
+      _ = try await BookService.getBook(id: bookId)
+      return false
+    } catch APIError.notFound {
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /// One failed request can't tell a missing or broken book from a stopped server, since a proxy
+  /// may answer in its place, even with "not found" for everything. Uses the stateless endpoint
+  /// probe so polling never triggers re-login, failover, or offline tracking.
+  func isServerAnswering() async -> Bool {
+    let current = AppConfig.current
+    let status = await ServerEndpointProbeService.probe(
+      endpoint: current.endpoint,
+      authToken: current.authToken,
+      authMethod: current.authMethod,
+      sessionToken: current.authMethod == .apiKey ? current.sessionToken : nil,
+      timeout: AppConfig.authTimeout
+    )
+    if case .reachable = status { return true }
     return false
   }
 
-  func shouldKeepPendingAfterNetworkFailure(_ error: Error) async -> Bool {
-    if let apiError = error as? APIError, case .noServer = apiError {
-      // Instance switched or signed out mid-download: keep `.pending` so the
-      // queue resumes when that server becomes active again.
-      return true
-    }
-    guard isNetworkRelatedError(error) else { return false }
-    if AppConfig.isOffline {
-      return true
-    }
+  /// Leaves the book queued after a failure that wasn't its own, and the queue waiting.
+  func keepPending(bookId: String, instanceId: String, after error: Error) async {
+    logger.info("⏸️ Download waits for the server: \(bookId): \(error)")
+    await releaseAsPending(
+      bookId: bookId, instanceId: instanceId,
+      readerStatus: .failed(error: error.diagnosticDescription))
 
+    // A download of the previous server can still fail after a switch.
+    guard instanceId == AppConfig.current.instanceId else { return }
+    failReadingWaitersForOffline()
+    resumeWhenServerAnswers(instanceId: instanceId)
+  }
+
+  /// Frees the queue slot of a stopped download whose book stays queued: the status stays
+  /// `.pending` and finished files stay on disk. A reader waiting for the book gets
+  /// `readerStatus`; `.pending` makes it ask for the book again.
+  func releaseAsPending(bookId: String, instanceId: String, readerStatus: DownloadStatus) async {
     #if os(iOS)
-      return await UIApplication.shared.applicationState == .background
-    #else
-      return false
+      clearBackgroundDownloadContext(bookId: bookId)
+      await endDownloadLiveActivity(instanceId: instanceId)
     #endif
+    removeActiveTask(bookId)
+    removeBookDirectoryIfEmpty(instanceId: instanceId, bookId: bookId)
+    resumeReadingWaiters(instanceId: instanceId, bookId: bookId, status: readerStatus)
+    await refreshQueueStatus(instanceId: instanceId)
   }
 }

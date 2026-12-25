@@ -15,6 +15,8 @@ import OSLog
     let pageNumber: Int?  // nil for file/resource downloads
     let isEpub: Bool
     let destinationPath: String
+    /// Submission attempt that started this task; nil for tasks persisted by older builds.
+    let attemptID: UUID?
   }
 
   /// Manages background downloads that continue when app is backgrounded
@@ -30,11 +32,15 @@ import OSLog
     /// Track active download tasks by task identifier
     private var activeTasks: [Int: BackgroundDownloadTaskInfo] = [:]
 
+    /// Current submission attempt per book. Cancelling clears it so a page loop
+    /// that is still submitting stops instead of starting transfers nobody owns.
+    private var activeAttemptByBook: [String: UUID] = [:]
+
     /// Callbacks for download completion
-    var onDownloadComplete: ((String, Int?, URL) -> Void)?  // bookId, pageNumber?, fileURL
-    var onDownloadFailed: ((String, Int?, Error) -> Void)?  // bookId, pageNumber?, error
+    var onDownloadComplete: ((String, Int?, URL, UUID?) -> Void)?  // bookId, pageNumber?, fileURL, attemptID?
+    var onDownloadFailed: ((String, Int?, Error, UUID?) -> Void)?  // bookId, pageNumber?, error, attemptID?
     var onDownloadProgress: ((String, Int64, Int64?) -> Void)?  // bookId, received, expected
-    var onAllDownloadsComplete: ((String) -> Void)?  // bookId
+    var onAllDownloadsComplete: ((String, UUID?) -> Void)?  // bookId, attemptID?
 
     private lazy var backgroundSession: URLSession = {
       let config = URLSessionConfiguration.background(withIdentifier: sessionIdentifier)
@@ -61,16 +67,25 @@ import OSLog
       logger.info("🔄 Reconnected to background session")
     }
 
+    /// Opens a new submission attempt for a book, replacing any earlier one.
+    func beginAttempt(forBookId bookId: String) -> UUID {
+      let attemptID = UUID()
+      activeAttemptByBook[bookId] = attemptID
+      return attemptID
+    }
+
     /// Start a background download for an EPUB file
     func downloadEpub(
       bookId: String,
       instanceId: String,
+      attemptID: UUID,
       url: URL,
       destinationPath: String
     ) {
       downloadFile(
         bookId: bookId,
         instanceId: instanceId,
+        attemptID: attemptID,
         url: url,
         destinationPath: destinationPath,
         reportByteProgress: true
@@ -81,6 +96,7 @@ import OSLog
     func downloadFile(
       bookId: String,
       instanceId: String,
+      attemptID: UUID,
       url: URL,
       destinationPath: String,
       reportByteProgress: Bool
@@ -88,6 +104,7 @@ import OSLog
       startDownload(
         bookId: bookId,
         instanceId: instanceId,
+        attemptID: attemptID,
         pageNumber: nil,
         url: url,
         destinationPath: destinationPath,
@@ -100,6 +117,7 @@ import OSLog
     func downloadPage(
       bookId: String,
       instanceId: String,
+      attemptID: UUID,
       pageNumber: Int,
       url: URL,
       destinationPath: String
@@ -107,6 +125,7 @@ import OSLog
       startDownload(
         bookId: bookId,
         instanceId: instanceId,
+        attemptID: attemptID,
         pageNumber: pageNumber,
         url: url,
         destinationPath: destinationPath,
@@ -118,21 +137,24 @@ import OSLog
     private func startDownload(
       bookId: String,
       instanceId: String,
+      attemptID: UUID,
       pageNumber: Int?,
       url: URL,
       destinationPath: String,
       reportByteProgress: Bool,
       logAsInfo: Bool
     ) {
+      guard activeAttemptByBook[bookId] == attemptID else { return }
       guard !AppConfig.current.isLocal else {
-        onDownloadFailed?(bookId, pageNumber, APIError.noServer)
+        onDownloadFailed?(bookId, pageNumber, APIError.noServer, attemptID)
         return
       }
       guard AppConfig.capabilities.canReadOnline else {
-        onDownloadFailed?(bookId, pageNumber, AppErrorType.downloadPermissionRequired)
+        onDownloadFailed?(bookId, pageNumber, AppErrorType.downloadPermissionRequired, attemptID)
         return
       }
       var request = URLRequest(url: url)
+      APIClient.applyCustomHeaders(to: &request)
       addAuthHeaders(to: &request)
 
       let task = backgroundSession.downloadTask(with: request)
@@ -142,7 +164,8 @@ import OSLog
         instanceId: instanceId,
         pageNumber: pageNumber,
         isEpub: reportByteProgress,
-        destinationPath: destinationPath
+        destinationPath: destinationPath,
+        attemptID: attemptID
       )
 
       activeTasks[task.taskIdentifier] = taskInfo
@@ -158,36 +181,28 @@ import OSLog
       task.resume()
     }
 
-    /// Cancel all downloads for a specific book
-    func cancelDownloads(forBookId bookId: String) {
-      backgroundSession.getAllTasks { [weak self] tasks in
-        guard let self = self else { return }
-        Task { @MainActor in
-          for task in tasks {
-            if let info = self.activeTasks[task.taskIdentifier], info.bookId == bookId {
-              task.cancel()
-              self.activeTasks.removeValue(forKey: task.taskIdentifier)
-            }
-          }
-          self.saveTaskInfo()
-          self.logger.info("⛔ Cancelled all background downloads for book: \(bookId)")
-        }
+    /// Cancel all downloads for a specific book. Its callbacks stop once this returns, so the
+    /// book can be started again.
+    func cancelDownloads(forBookId bookId: String) async {
+      for task in await backgroundSession.allTasks
+      where activeTasks[task.taskIdentifier]?.bookId == bookId {
+        task.cancel()
       }
+      activeAttemptByBook.removeValue(forKey: bookId)
+      activeTasks = activeTasks.filter { $0.value.bookId != bookId }
+      saveTaskInfo()
+      logger.info("⛔ Cancelled all background downloads for book: \(bookId)")
     }
 
-    /// Cancel all active downloads
-    func cancelAllDownloads() {
-      backgroundSession.getAllTasks { [weak self] tasks in
-        guard let self = self else { return }
-        Task { @MainActor in
-          for task in tasks {
-            task.cancel()
-          }
-          self.activeTasks.removeAll()
-          self.saveTaskInfo()
-          self.logger.info("⛔ Cancelled all background downloads")
-        }
+    /// Cancel all active downloads. Their callbacks stop once this returns.
+    func cancelAllDownloads() async {
+      for task in await backgroundSession.allTasks {
+        task.cancel()
       }
+      activeAttemptByBook.removeAll()
+      activeTasks.removeAll()
+      saveTaskInfo()
+      logger.info("⛔ Cancelled all background downloads")
     }
 
     /// Check if there are active downloads for a book
@@ -322,7 +337,7 @@ import OSLog
       if let moveError {
         logger.error(
           "❌ Failed to move downloaded file: \(moveError.localizedDescription)")
-        onDownloadFailed?(taskInfo.bookId, taskInfo.pageNumber, moveError)
+        onDownloadFailed?(taskInfo.bookId, taskInfo.pageNumber, moveError, taskInfo.attemptID)
       } else {
         if let pageNumber = taskInfo.pageNumber {
           logger.debug("✅ Background page download complete: \(taskInfo.bookId) page \(pageNumber)")
@@ -331,7 +346,7 @@ import OSLog
         } else {
           logger.debug("✅ Background resource download complete: \(taskInfo.bookId)")
         }
-        onDownloadComplete?(taskInfo.bookId, taskInfo.pageNumber, destinationURL)
+        onDownloadComplete?(taskInfo.bookId, taskInfo.pageNumber, destinationURL, taskInfo.attemptID)
       }
 
       // Remove from active tasks
@@ -340,7 +355,7 @@ import OSLog
 
       // Check if all downloads for this book are complete
       if !hasActiveDownloads(forBookId: taskInfo.bookId) {
-        onAllDownloadsComplete?(taskInfo.bookId)
+        onAllDownloadsComplete?(taskInfo.bookId, taskInfo.attemptID)
       }
     }
 
@@ -352,7 +367,7 @@ import OSLog
       logger.error(
         "❌ Background download failed for \(taskInfo.bookId): \(error.localizedDescription)")
 
-      onDownloadFailed?(taskInfo.bookId, taskInfo.pageNumber, error)
+      onDownloadFailed?(taskInfo.bookId, taskInfo.pageNumber, error, taskInfo.attemptID)
 
       activeTasks.removeValue(forKey: taskIdentifier)
       saveTaskInfo()
@@ -362,6 +377,19 @@ import OSLog
   // MARK: - URLSessionDownloadDelegate
 
   extension BackgroundDownloadManager: URLSessionDownloadDelegate {
+
+    nonisolated func urlSession(
+      _ session: URLSession,
+      task: URLSessionTask,
+      willPerformHTTPRedirection response: HTTPURLResponse,
+      newRequest request: URLRequest,
+      completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+      completionHandler(
+        CustomHeaderRedirectDelegate.strippingSensitiveHeaders(
+          from: request,
+          originalURL: task.originalRequest?.url))
+    }
 
     nonisolated func urlSession(
       _ session: URLSession,

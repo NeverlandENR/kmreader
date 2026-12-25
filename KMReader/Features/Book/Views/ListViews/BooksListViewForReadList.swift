@@ -28,6 +28,16 @@ struct BooksListViewForReadList: View {
     readListItem?.ordered ?? true
   }
 
+  private var selectableBookIds: [String] {
+    // Without its membership the list hides its rows, so nothing is selectable.
+    guard let readListItem else { return [] }
+    return BatchSelectionModel.candidateIds(
+      members: readListItem.bookIds,
+      loaded: bookViewModel.pagination.currentItems.map(\.id),
+      isFiltered: browseOpts.hasActiveFilters(includeDownloadFilter: !current.isLocal)
+    )
+  }
+
   private var readListContext: ReaderReadListContext? {
     guard let readListItem else { return nil }
     return ReaderReadListContext(id: readListItem.readListId, name: readListItem.name)
@@ -111,21 +121,28 @@ struct BooksListViewForReadList: View {
     }
     .task(id: readListId) {
       guard loadedReadListId != readListId else { return }
-      loadedReadListId = readListId
       let ratingFilter = ComicRatingFilter.stored(for: readListId)
       if browseOpts.ratingFilter != ratingFilter {
-        browseOpts.ratingFilter = ratingFilter  // reloads through onChange(of: browseOpts)
+        // onChange(of: browseOpts) runs the load in its own task, so commit the key here.
+        loadedReadListId = readListId
+        browseOpts.ratingFilter = ratingFilter
         return
       }
       await refreshBooks()
+      guard !Task.isCancelled else { return }
+      loadedReadListId = readListId
     }
     .onChange(of: browseOpts.ratingFilter) { _, filter in
       ComicRatingFilter.store(filter, for: readListId)
     }
     .onChange(of: browseOpts) {
+      selection.clearSelection()
       Task {
         await refreshBooks()
       }
+    }
+    .onChange(of: selectableBookIds, initial: true) { _, ids in
+      selection.candidateIds = ids
     }
     .onReceive(NotificationCenter.default.publisher(for: .bookProjectionDidChange)) {
       notification in
@@ -138,7 +155,8 @@ struct BooksListViewForReadList: View {
       Task { await revalidateBooks() }
     }
     .onChange(of: selection.reloadID) { _, _ in
-      Task { await refreshBooks() }
+      bookViewModel.removeItems(withIDs: selection.removedMemberIds)
+      Task { await revalidateBooks(waitsForActiveLoad: true) }
     }
   }
 
@@ -157,14 +175,14 @@ struct BooksListViewForReadList: View {
   private func loadReadList() async {
     guard let database = try? await DatabaseOperator.database() else {
       readListItem = nil
-      selection.candidateIds = []
+      selection.memberCount = 0
       return
     }
     readListItem = try? await database.fetchReadListDisplayItem(
       readListId: readListId,
       instanceId: current.instanceId
     )
-    selection.candidateIds = readListItem?.bookIds ?? []
+    selection.memberCount = readListItem?.bookIds.count ?? 0
   }
 
   /// Pure reading-progress changes (e.g. reader closed) are applied by the
@@ -184,7 +202,13 @@ struct BooksListViewForReadList: View {
   /// Projection-change-driven refresh: revalidates the loaded window in place
   /// so the scroll position and loaded pages are preserved. Switching between
   /// ordered and unordered reloads from the first page.
-  private func revalidateBooks() async {
+  private func revalidateBooks(waitsForActiveLoad: Bool = false) async {
+    let loadID = bookViewModel.pagination.loadID
+    if waitsForActiveLoad {
+      await bookViewModel.waitForActiveLoad()
+      // A full refresh during the wait (e.g. an ordering or filter change) owns the list now.
+      guard bookViewModel.pagination.loadID == loadID else { return }
+    }
     await loadReadList()
     guard let readListItem else { return }
     if loadedOrdered != readListItem.ordered {

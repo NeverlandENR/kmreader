@@ -35,7 +35,7 @@ struct SmartListSeriesListView: View {
   }
 
   private var loadedSeriesIds: [String] {
-    seriesViewModel.pagination.items.map(\.id)
+    seriesViewModel.pagination.currentItems.map(\.id)
   }
 
   var body: some View {
@@ -139,10 +139,12 @@ struct SmartListSeriesListView: View {
     }
     .task(id: smartListId) {
       guard loadedSmartListId != smartListId else { return }
-      loadedSmartListId = smartListId
       await loadSeries(refresh: true)
+      guard !Task.isCancelled else { return }
+      loadedSmartListId = smartListId
     }
     .onChange(of: browseOpts) {
+      selection.clearSelection()
       Task {
         await loadSeries(refresh: true)
       }

@@ -125,8 +125,9 @@ struct BookDetailView: View {
     }
     .task {
       guard loadedBookId != bookId else { return }
-      loadedBookId = bookId
       await loadBook()
+      guard !Task.isCancelled else { return }
+      loadedBookId = bookId
     }
     .onReceive(NotificationCenter.default.publisher(for: .bookProjectionDidChange)) {
       notification in
@@ -173,9 +174,9 @@ struct BookDetailView: View {
           return
         }
         if let book {
-          try await BookDeletionService.deleteBook(book, instanceId: current.instanceId)
+          try await BookDeletionService.deleteBook(book)
         } else {
-          try await BookDeletionService.deleteBook(bookId: bookId, instanceId: current.instanceId)
+          try await BookDeletionService.deleteBook(bookId: bookId)
         }
         ErrorManager.shared.notify(message: String(localized: "notification.book.deleted"))
         dismiss()
@@ -272,7 +273,7 @@ struct BookDetailView: View {
         if case APIError.notFound = error {
           dismiss()
         } else {
-          if item == nil {
+          if item == nil, !Task.isCancelled {
             hasError = true
             ErrorManager.shared.alert(error: error)
           }

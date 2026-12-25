@@ -308,7 +308,7 @@ extension DatabaseOperator {
 
 extension DatabaseOperator {
   func upsertInstance(
-    serverURL: String,
+    endpoint: ServerEndpoint,
     username: String,
     authToken: String,
     isAdmin: Bool,
@@ -324,7 +324,7 @@ extension DatabaseOperator {
     // of spawning a duplicate instance — which would orphan everything keyed
     // to the old instance ID (protected flag, library selection, offline
     // downloads, last-used state).
-    let serverURL = Current.normalizeServerURL(serverURL)
+    let serverURL = Current.normalizeServerURL(endpoint.normalizedURL)
     return try write { db in
       let trimmedDisplayName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
       let instances = try KomgaInstance.fetchAll(db)
@@ -333,7 +333,12 @@ extension DatabaseOperator {
       }) {
         // Heal legacy rows on touch: rewrite the stored URL in normalized
         // form so the row converges to the invariant without a migration.
-        existing.endpoints = existing.endpoints
+        existing.endpoints = existing.endpoints.map { existingEndpoint in
+          guard existingEndpoint.normalizedURL == serverURL else { return existingEndpoint }
+          var updated = existingEndpoint
+          updated.customHeaders = CustomHTTPHeader.normalized(endpoint.customHeaders)
+          return updated
+        }
         existing.serverURL = serverURL
         existing.authToken = authToken
         existing.isAdmin = isAdmin
@@ -358,7 +363,7 @@ extension DatabaseOperator {
         serverURL: serverURL,
         username: username
       )
-      let instance = KomgaInstance(
+      var instance = KomgaInstance(
         id: instanceId ?? UUID(),
         name: resolvedName,
         serverURL: serverURL,
@@ -368,6 +373,9 @@ extension DatabaseOperator {
         authMethod: authMethod,
         apiKeyId: apiKeyId
       )
+      instance.endpoints = [
+        ServerEndpoint(id: endpoint.id, url: serverURL, customHeaders: endpoint.customHeaders)
+      ]
       try save(instance, db: db)
       return InstanceSummary(
         id: instance.id,
@@ -1061,40 +1069,6 @@ extension DatabaseOperator {
     }) ?? 0
   }
 
-  func queuePendingProgress(
-    instanceId: String,
-    bookId: String,
-    page: Int,
-    completed: Bool,
-    progressionData: Data? = nil
-  ) {
-    do {
-      try write { db in
-        let compositeId = CompositeID.generate(instanceId: instanceId, id: bookId)
-        if var existing = try PendingProgress.fetchOne(db, key: compositeId) {
-          existing.page = page
-          existing.completed = completed
-          existing.createdAt = Date()
-          existing.progressionData = progressionData
-          try save(existing, db: db)
-          logger.debug("Updated pending progress id=\(existing.id)")
-        } else {
-          let pending = PendingProgress(
-            instanceId: instanceId,
-            bookId: bookId,
-            page: page,
-            completed: completed,
-            progressionData: progressionData
-          )
-          try save(pending, db: db)
-          logger.debug("Queued pending progress id=\(pending.id)")
-        }
-      }
-    } catch {
-      logger.error("Failed to queue pending progress: \(error)")
-    }
-  }
-
   func fetchPendingProgress(instanceId: String, limit: Int? = nil) -> [PendingProgressSummary] {
     (try? read { db in
       var request =
@@ -1118,9 +1092,54 @@ extension DatabaseOperator {
     }) ?? []
   }
 
-  func deletePendingProgress(id: String) {
+  /// Current queued position of one book, re-read right before uploading so a
+  /// slow replay never sends a position the reader has already moved past.
+  func fetchPendingProgress(bookId: String, instanceId: String) throws -> PendingProgressSummary? {
+    try read { db in
+      guard
+        let pending = try PendingProgress.fetchOne(
+          db, key: CompositeID.generate(instanceId: instanceId, id: bookId))
+      else { return nil }
+      return PendingProgressSummary(
+        id: pending.id,
+        instanceId: pending.instanceId,
+        bookId: pending.bookId,
+        page: pending.page,
+        completed: pending.completed,
+        createdAt: pending.createdAt,
+        progressionData: pending.progressionData
+      )
+    }
+  }
+
+  /// Discards a book's queued position and any held EPUB upload, so releasing
+  /// held uploads later cannot recreate what a manual read status replaced.
+  func deletePendingProgress(bookId: String, instanceId: String) {
     _ = try? write { db in
-      try PendingProgress.deleteOne(db, key: id)
+      try PendingProgress
+        .filter(Column("instance_id") == instanceId && Column("book_id") == bookId)
+        .deleteAll(db)
+      try db.execute(
+        sql: "UPDATE epub_local_positions SET needs_upload = 0 WHERE instance_id = ? AND book_id = ?",
+        arguments: [instanceId, bookId])
+    }
+  }
+
+  func deletePendingProgress(seriesId: String, instanceId: String) {
+    _ = try? write { db in
+      let seriesBookIds =
+        KomgaBook
+        .filter(KomgaBook.Columns.instanceId == instanceId && KomgaBook.Columns.seriesId == seriesId)
+        .select(KomgaBook.Columns.bookId)
+      try PendingProgress
+        .filter(Column("instance_id") == instanceId && seriesBookIds.contains(Column("book_id")))
+        .deleteAll(db)
+      try db.execute(
+        sql: """
+          UPDATE epub_local_positions SET needs_upload = 0
+          WHERE instance_id = ?
+            AND book_id IN (SELECT book_id FROM komga_books WHERE instance_id = ? AND series_id = ?)
+          """, arguments: [instanceId, instanceId, seriesId])
     }
   }
 }

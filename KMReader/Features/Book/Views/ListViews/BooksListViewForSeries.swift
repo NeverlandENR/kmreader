@@ -20,6 +20,15 @@ struct BooksListViewForSeries: View {
   @AppStorage("isOffline") private var isOffline: Bool = false
 
   @State private var loadedSeriesId: String?
+  @State private var seriesBookIds: [String] = []
+
+  private var selectableBookIds: [String] {
+    BatchSelectionModel.candidateIds(
+      members: seriesBookIds,
+      loaded: bookViewModel.pagination.currentItems.map(\.id),
+      isFiltered: browseOpts.hasActiveFilters(includeDownloadFilter: !current.isLocal)
+    )
+  }
 
   private var supportsSelectionMode: Bool {
     #if os(tvOS)
@@ -64,14 +73,23 @@ struct BooksListViewForSeries: View {
       )
     }
     .task(id: seriesId) {
+      // Selection lives on the shell and survives wide-layout recreation.
+      if selection.isActive {
+        await loadAllSeriesBookIds()
+      }
       guard loadedSeriesId != seriesId else { return }
-      loadedSeriesId = seriesId
       await refreshBooks(refresh: true)
+      guard !Task.isCancelled else { return }
+      loadedSeriesId = seriesId
     }
     .onChange(of: browseOpts) {
+      selection.clearSelection()
       Task {
         await refreshBooks(refresh: true)
       }
+    }
+    .onChange(of: selectableBookIds, initial: true) { _, ids in
+      selection.candidateIds = ids
     }
     .onChange(of: selection.isActive) { _, isActive in
       if isActive {
@@ -82,15 +100,19 @@ struct BooksListViewForSeries: View {
     }
     .onChange(of: selection.reloadID) { _, _ in
       Task {
+        let loadID = bookViewModel.pagination.loadID
+        await bookViewModel.waitForActiveLoad()
+        // A full refresh during the wait (e.g. a filter change) owns the list now.
+        guard bookViewModel.pagination.loadID == loadID else { return }
         await loadAllSeriesBookIds()
-        await refreshBooks(refresh: true)
+        await bookViewModel.revalidateSeriesBooks(seriesId: seriesId, browseOpts: browseOpts)
       }
     }
   }
 
   private func loadAllSeriesBookIds() async {
     guard let database = try? await DatabaseOperator.database() else { return }
-    selection.candidateIds = await database.fetchAllSeriesBookIds(
+    seriesBookIds = await database.fetchAllSeriesBookIds(
       seriesId: seriesId,
       instanceId: current.instanceId
     )

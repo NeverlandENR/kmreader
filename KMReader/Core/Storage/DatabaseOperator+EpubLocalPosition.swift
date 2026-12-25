@@ -10,9 +10,7 @@ extension DatabaseOperator {
           sql: "SELECT progression FROM epub_local_positions WHERE instance_id = ? AND book_id = ?",
           arguments: [instanceId, bookId])
       else { return nil }
-      let decoder = JSONDecoder()
-      decoder.dateDecodingStrategy = .iso8601
-      return try decoder.decode(R2Progression.self, from: data)
+      return try R2ProgressionCodec.makeDecoder().decode(R2Progression.self, from: data)
     }
   }
 
@@ -42,7 +40,8 @@ extension DatabaseOperator {
         let fraction = min(max(Double(progression.locator.locations?.totalProgression ?? 0), 0), 1)
         let completed = fraction >= 0.999_999
         let count = max(1, book.mediaPagesCount)
-        let resolvedPage = min(count - 1, max(0, Int((fraction * Double(count)).rounded(.up)) - 1))
+        let resolvedPage = Self.epubPage(
+          forTotalProgression: fraction, pageCount: count, completed: completed)
         book.updateReadProgress(
           ReadProgress(
             page: resolvedPage, completed: completed,
@@ -56,7 +55,10 @@ extension DatabaseOperator {
             oldStatus: previous, newStatus: current)
         }
       }
-      if mode != .localOnly {
+      // Only `.synced` queues an upload now. `.deferred` records its intent in
+      // `needs_upload` and `releaseLocalEpubProgression` queues it once the remote
+      // position is reconciled, so a background sync cannot upload it early.
+      if mode == .synced {
         let pending = PendingProgress(
           instanceId: instanceId, bookId: bookId,
           page: page, completed: false, progressionData: data, createdAt: progression.modified)
@@ -64,6 +66,19 @@ extension DatabaseOperator {
       }
       return true
     }
+  }
+
+  /// The 1-based page containing a whole-book fraction; only a finished book is on
+  /// its last page. `totalProgression` is a `Float`, so allow half a Float ULP — its
+  /// maximum rounding error — before truncating (e.g. `Float(0.7)` times 100 pages
+  /// lands just below 70).
+  nonisolated static func epubPage(
+    forTotalProgression fraction: Double, pageCount: Int, completed: Bool
+  ) -> Int {
+    let count = max(1, pageCount)
+    guard !completed else { return count }
+    let tolerance = Double(Float(fraction).ulp) * 0.5 * Double(count)
+    return max(1, min(count - 1, Int(fraction * Double(count) + tolerance) + 1))
   }
 
   /// Releases the persisted held snapshot without changing its reading timestamp.

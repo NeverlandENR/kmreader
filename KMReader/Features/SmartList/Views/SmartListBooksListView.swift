@@ -35,7 +35,7 @@ struct SmartListBooksListView: View {
   }
 
   private var loadedBookIds: [String] {
-    bookViewModel.pagination.items.map(\.id)
+    bookViewModel.pagination.currentItems.map(\.id)
   }
 
   var body: some View {
@@ -143,10 +143,12 @@ struct SmartListBooksListView: View {
     }
     .task(id: smartListId) {
       guard loadedSmartListId != smartListId else { return }
-      loadedSmartListId = smartListId
       await loadBooks(refresh: true)
+      guard !Task.isCancelled else { return }
+      loadedSmartListId = smartListId
     }
     .onChange(of: browseOpts) {
+      selection.clearSelection()
       Task {
         await loadBooks(refresh: true)
       }

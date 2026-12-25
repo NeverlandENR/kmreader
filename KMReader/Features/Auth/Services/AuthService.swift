@@ -13,11 +13,11 @@ nonisolated enum AuthService {
   static func login(
     username: String,
     password: String,
-    serverURL: String,
+    endpoint: ServerEndpoint,
     rememberMe: Bool = true,
     timeout: TimeInterval? = nil
   )
-    async throws -> (user: User, authToken: String)
+    async throws -> (user: User, authToken: String, sessionToken: String)
   {
     // Create basic auth token
     let credentials = "\(username):\(password)"
@@ -27,55 +27,53 @@ nonisolated enum AuthService {
     let base64Credentials = credentialsData.base64EncodedString()
 
     // 1. Validate server connection (unauthenticated)
-    _ = try await validate(serverURL: serverURL)
+    _ = try await validate(endpoint: endpoint)
 
     // 2. Perform stateful login to establish session cookies
-    logger.info("🔐 Establishing session for \(username) at \(serverURL)")
-    let user = try await establishSession(
-      serverURL: serverURL, authToken: base64Credentials, authMethod: .basicAuth,
+    logger.info("🔐 Establishing session for \(username) at \(endpoint.normalizedURL)")
+    let session = try await establishSession(
+      endpoint: endpoint, authToken: base64Credentials, authMethod: .basicAuth,
       rememberMe: rememberMe, timeout: timeout)
 
     logger.info("✅ Session established for \(username)")
-    return (user: user, authToken: base64Credentials)
+    return (user: session.user, authToken: base64Credentials, sessionToken: session.sessionToken)
   }
 
   static func loginWithAPIKey(
     apiKey: String,
-    serverURL: String,
+    endpoint: ServerEndpoint,
     rememberMe: Bool = true,
     timeout: TimeInterval? = nil
   )
-    async throws -> (user: User, apiKey: String)
+    async throws -> (user: User, apiKey: String, sessionToken: String)
   {
     // 1. Validate server connection (unauthenticated)
-    _ = try await validate(serverURL: serverURL)
+    _ = try await validate(endpoint: endpoint)
 
     // 2. Perform stateful login to establish session cookies
-    logger.info("🔐 Establishing session with API Key at \(serverURL)")
-    let user = try await establishSession(
-      serverURL: serverURL, authToken: apiKey, authMethod: .apiKey, rememberMe: rememberMe,
-      timeout: timeout)
+    logger.info("🔐 Establishing session with API Key at \(endpoint.normalizedURL)")
+    let session = try await establishSession(
+      endpoint: endpoint, authToken: apiKey, authMethod: .apiKey,
+      rememberMe: rememberMe, timeout: timeout)
 
     logger.info("✅ Session established with API Key")
-    return (user: user, apiKey: apiKey)
+    return (user: session.user, apiKey: apiKey, sessionToken: session.sessionToken)
   }
 
+  /// Authenticates against `endpoint` and returns the user and the session
+  /// token the server issued. `AppConfig.current` stays untouched until the
+  /// caller publishes the new server.
   static func establishSession(
-    serverURL: String, authToken: String, authMethod: AuthenticationMethod = .basicAuth,
+    endpoint: ServerEndpoint, authToken: String, authMethod: AuthenticationMethod = .basicAuth,
     rememberMe: Bool = true, timeout: TimeInterval? = nil, maxRetryCount: Int? = nil
-  ) async throws
-    -> User
-  {
+  ) async throws -> (user: User, sessionToken: String) {
     let queryItems = [URLQueryItem(name: "remember-me", value: rememberMe ? "true" : "false")]
 
     // Use X-Auth-Token to explicitly request a session ID in the response
     let headers = ["X-Auth-Token": ""]
 
-    // Explicitly set the server URL in AppConfig so apiClient.request uses the correct base
-    AppConfig.current.serverURL = serverURL
-
     return try await apiClient.performLogin(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: "/api/v2/users/me",
       method: "GET",
       authToken: authToken,
@@ -87,78 +85,66 @@ nonisolated enum AuthService {
     )
   }
 
+  /// Best-effort remote logout for a session that has already ended locally.
+  /// Built from the captured `Current` so it can never reach a later sign-in.
   @concurrent
-  static func logout(clearCurrent: Bool = false) async throws {
-    do {
-      // Best effort: local state is cleared either way, so callers such as an
-      // instance switch must not wait out full timeouts and retries.
-      let _: EmptyResponse = try await apiClient.request(
-        path: "/api/logout",
-        method: "POST",
-        timeout: 3,
-        maxRetryCount: 0,
-        category: .general
-      )
-    } catch {
-      // Continue even if logout API fails
-    }
-
-    // Clear local data
-    apiClient.setAuthToken("")
-    await AppConfig.clearAuthData(clearCurrent: clearCurrent)
+  static func sendLogout(for outgoing: Current) async {
+    await apiClient.performLogout(current: outgoing)
   }
 
-  static func validate(serverURL: String) async throws {
+  static func validate(endpoint: ServerEndpoint) async throws {
     // Validate server connection using unauthenticated request
     // /api/v1/client-settings/global/list allows unauthenticated access
-    logger.info("📡 Testing connection to \(serverURL)")
+    logger.info("📡 Testing connection to \(endpoint.normalizedURL)")
 
     // Use ephemeral session to avoid any side effects
     let _: [String: ClientSettingDto] = try await apiClient.performLoginTemporary(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: "/api/v1/client-settings/global/list",
       method: "GET"
     )
     logger.info("✅ Server connection successful")
   }
 
-  static func getClaimStatus(serverURL: String) async throws -> ClaimStatus {
+  static func getClaimStatus(endpoint: ServerEndpoint) async throws -> ClaimStatus {
     try await apiClient.performLoginTemporary(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: "/api/v1/claim",
       method: "GET"
     )
   }
 
   // Komga passes the initial admin credentials as headers, not a body
-  static func claimServer(serverURL: String, email: String, password: String) async throws -> User {
+  static func claimServer(
+    endpoint: ServerEndpoint, email: String, password: String
+  ) async throws -> User {
     let headers = ["X-Komga-Email": email, "X-Komga-Password": password]
     return try await apiClient.performLoginTemporary(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: "/api/v1/claim",
       method: "POST",
       headers: headers
     )
   }
 
-  static func probeClaimStatus(serverURL: String) async throws -> ClaimStatus {
+  static func probeClaimStatus(endpoint: ServerEndpoint) async throws -> ClaimStatus {
     do {
-      return try await getClaimStatus(serverURL: serverURL)
+      return try await getClaimStatus(endpoint: endpoint)
     } catch {
       // Servers too old for the claim endpoint still prove themselves via the
       // anonymous client-settings list; reachable means plain login mode.
-      try await validate(serverURL: serverURL)
+      try await validate(endpoint: endpoint)
       return ClaimStatus(isClaimed: true)
     }
   }
 
   static func testCredentials(
-    serverURL: String, authToken: String, authMethod: AuthenticationMethod = .basicAuth
+    endpoint: ServerEndpoint, authToken: String, authMethod: AuthenticationMethod = .basicAuth
   ) async throws -> User {
     // Stateless check
-    logger.info("📡 Testing credentials for \(serverURL)")
+    logger.info("📡 Testing credentials for \(endpoint.normalizedURL)")
     let user: User = try await apiClient.performLoginTemporary(
-      serverURL: serverURL,
+      endpoint: endpoint,
       path: "/api/v2/users/me",
       method: "GET",
       authToken: authToken,
@@ -219,13 +205,14 @@ nonisolated enum AuthService {
   }
 
   /// Create an API key with explicit credentials, without touching the shared
-  /// session — for saving edited credentials of a server that is not logged in.
-  static func createApiKey(serverURL: String, authToken: String, comment: String) async throws
-    -> ApiKey
-  {
+  /// session — for a server that is being added or edited, while the current
+  /// credentials may belong to another one.
+  static func createApiKey(
+    endpoint: ServerEndpoint, authToken: String, comment: String
+  ) async throws -> ApiKey {
     let body = try JSONEncoder().encode(ApiKeyRequest(comment: comment))
-    return try await apiClient.requestTemporary(
-      serverURL: serverURL,
+    return try await apiClient.performLoginTemporary(
+      endpoint: endpoint,
       path: "/api/v2/users/me/api-keys",
       method: "POST",
       authToken: authToken,
@@ -246,18 +233,18 @@ nonisolated enum AuthService {
   /// returns redacted values, so a re-login/re-save cannot reuse an existing
   /// key and would otherwise accumulate dead duplicates on the account.
   static func deleteStaleAppManagedKeys(
-    serverURL: String, authToken: String, comment: String, keeping keptId: String
+    endpoint: ServerEndpoint, authToken: String, comment: String, keeping keptId: String
   ) async {
     do {
       let keys: [ApiKey] = try await apiClient.performLoginTemporary(
-        serverURL: serverURL,
+        endpoint: endpoint,
         path: "/api/v2/users/me/api-keys",
         authToken: authToken,
         authMethod: .apiKey
       )
       for key in keys where key.comment == comment && key.id != keptId {
         let _: EmptyResponse? = try? await apiClient.performLoginTemporary(
-          serverURL: serverURL,
+          endpoint: endpoint,
           path: "/api/v2/users/me/api-keys/\(key.id)",
           method: "DELETE",
           authToken: authToken,
@@ -266,7 +253,7 @@ nonisolated enum AuthService {
       }
     } catch {
       logger.warning(
-        "⚠️ Stale API key cleanup failed for \(serverURL): \(error.diagnosticDescription)")
+        "⚠️ Stale API key cleanup failed for \(endpoint.normalizedURL): \(error.diagnosticDescription)")
     }
   }
 

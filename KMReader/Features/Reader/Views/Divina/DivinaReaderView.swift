@@ -112,6 +112,7 @@ struct DivinaReaderView: View {
   @State private var showingDetailSheet = false
   @State private var showingMangaTranslationSettings = false
   @State private var showingPanelModelSettings = false
+  @State private var showingPageDimensionWarning = false
   @State private var requestedNextSegmentPreloads: Set<String> = []
   @State private var requestedPreviousSegmentPreloads: Set<String> = []
   @State private var inFlightNextSegmentPreloads: [String: Task<Void, Never>] = [:]
@@ -131,10 +132,11 @@ struct DivinaReaderView: View {
     book: Book,
     incognito: Bool = false,
     readListContext: ReaderReadListContext? = nil,
+    boundSession: BoundReaderSession,
     readerPresentation: ReaderPresentationManager,
     onClose: (() -> Void)? = nil
   ) {
-    let contentService = ReaderContentService()
+    let contentService = ReaderContentService(boundSession: boundSession)
     self.sessionID = sessionID
     self.book = book
     self.incognito = incognito
@@ -327,6 +329,9 @@ struct DivinaReaderView: View {
     if savedSplitWideBeforePanelMode == nil { savedSplitWideBeforePanelMode = splitWidePageMode }
     if pageLayout != .single { pageLayout = .single }
     if splitWidePageMode != .none { splitWidePageMode = .none }
+    // Apply synchronously too: on load this runs before `loadPages`, ahead of `.onChange`.
+    viewModel.updatePageLayout(.single)
+    viewModel.updateSplitWidePageMode(.none)
   }
 
   private func togglePanelMode() {
@@ -453,6 +458,16 @@ struct DivinaReaderView: View {
   }
 
   #if os(iOS)
+    private var isPencilCaptureEnabled: Bool {
+      isKeyboardCaptureEnabled
+        && scenePhase == .active
+        && viewModel.hasPages
+        && !viewModel.isPageContextMenuPresented
+        && !showingMangaTranslationSettings
+        && !showingPanelModelSettings
+        && !showingPageDimensionWarning
+    }
+
     private var isVolumeButtonCaptureEnabled: Bool {
       volumeButtonPageTurnEnabled
         && isKeyboardCaptureEnabled
@@ -957,7 +972,6 @@ struct DivinaReaderView: View {
     .task(id: currentBookId) {
       readerPresentation.registerFlushHandler(for: sessionID) {
         viewModel.flushProgress()
-        return nil
       }
       deferredPageMaintenanceTask?.cancel()
       deferredPageMaintenanceTask = nil
@@ -974,10 +988,6 @@ struct DivinaReaderView: View {
       }
       await loadBook(bookId: currentBookId, preserveReaderOptions: preserveReaderOptions)
       preserveReaderOptions = false
-      preparePanelModelIfNeeded()
-      // Reopening a book already in panel mode does not fire `onChange(of: panelModeEnabled)`
-      // (the value is initialized, not transitioned), so force single-page here too.
-      if panelModeActive { applyPanelModeSinglePageForcing() }
     }
     .onChange(of: currentBook?.id) { _, _ in
       updateHandoff()
@@ -1068,6 +1078,10 @@ struct DivinaReaderView: View {
     #endif
     #if os(iOS)
       .readerDismissGesture(readingDirection: readingDirection)
+      .readerApplePencilInput(
+        isEnabled: isPencilCaptureEnabled,
+        onAction: handlePencilAction
+      )
     #endif
   }
 
@@ -1361,7 +1375,8 @@ struct DivinaReaderView: View {
       showingControls: showingControls,
       showGradientBackground: showControlsGradientBackground,
       showProgressBarWhileReading: showProgressBarWhileReading,
-      showPageDimensionWarning: showPageDimensionWarning
+      showPageDimensionWarning: showPageDimensionWarning,
+      showingPageDimensionWarning: $showingPageDimensionWarning
     )
   }
 
@@ -1424,6 +1439,7 @@ struct DivinaReaderView: View {
     )
     .opacity(showKeyboardHelp ? 1.0 : 0.0)
     .allowsHitTesting(showKeyboardHelp && keyboardHelpOverlayIsInteractive)
+    .accessibilityHidden(!showKeyboardHelp)
     .animation(.appCurve(), value: showKeyboardHelp)
   }
 
@@ -1434,6 +1450,26 @@ struct DivinaReaderView: View {
       true
     #endif
   }
+
+  #if os(iOS)
+    private func handlePencilAction(_ action: ReaderPencilAction) {
+      guard isPencilCaptureEnabled else { return }
+      switch action {
+      case .off:
+        break
+      case .nextPage:
+        goToReaderPosition(.next)
+      case .previousPage:
+        goToReaderPosition(.previous)
+      case .toggleControls:
+        toggleControls()
+      case .showTableOfContents:
+        if !viewModel.tableOfContents.isEmpty { showingTOCSheet = true }
+      case .showPageJump:
+        if viewModel.hasPages { showingPageJumpSheet = true }
+      }
+    }
+  #endif
 
   private func handleKeyboardEvent(_ event: ReaderKeyboardEvent) -> Bool {
     if event.matches(.escape) {
@@ -1681,6 +1717,13 @@ struct DivinaReaderView: View {
       return
     }
 
+    // Reopening a book already in panel mode does not fire `onChange(of: panelModeActive)`
+    // (the value is initialized, not transitioned). Force single-page before the first
+    // mount so the host isn't rebuilt underneath the initial zoom.
+    if panelModeActive && !isExitingPanelMode {
+      applyPanelModeSinglePageForcing()
+    }
+
     await viewModel.loadPages(
       book: activeBook,
       initialPageNumber: resumePageNumber,
@@ -1691,6 +1734,11 @@ struct DivinaReaderView: View {
     // Only preload pages if pages are available
     if !viewModel.hasPages {
       return
+    }
+    // Engage before optional preloading so a slow adjacent-book fetch can't leave the
+    // reader interactive in panel mode without a walk (or restart an explicit exit).
+    if panelModeActive && !isExitingPanelMode && !panelModeController.engaged {
+      startPanelMode()
     }
     await viewModel.preloadPages()
     await preloadAdjacentSegmentsForCurrentPositionIfNeeded()

@@ -8,6 +8,23 @@ import Foundation
 @MainActor
 struct ReaderContentService {
   private let logger = AppLogger(.reader)
+  /// Shared with the reader's page loader so every view model created for this reader
+  /// window (including adjacent-book switches) stays on the login that opened it.
+  let boundSession: BoundReaderSession
+
+  init(boundSession: BoundReaderSession = BoundReaderSession()) {
+    self.boundSession = boundSession
+  }
+
+  var instanceId: String { boundSession.instanceId }
+
+  var hasActiveSession: Bool { boundSession.active != nil }
+
+  private var activeSession: InstanceSession? { boundSession.active }
+
+  private func requireSession() throws -> InstanceSession {
+    try boundSession.require()
+  }
 
   private var isLocalOnlyContent: Bool {
     !AppConfig.capabilities.canSync
@@ -22,14 +39,14 @@ struct ReaderContentService {
     let database = await DatabaseOperator.databaseIfConfigured()
     if let currentBook = currentBook(), currentBook.id == bookId {
       resolvedBook = currentBook
-    } else if let cachedBook = await database?.fetchBook(id: bookId) {
+    } else if let cachedBook = await database?.fetchBook(id: bookId, instanceId: instanceId) {
       resolvedBook = cachedBook
     } else if fallbackBook.id == bookId {
       resolvedBook = fallbackBook
     }
 
-    if !isLocalOnlyContent {
-      if let syncedBook = try? await SyncService.syncBook(bookId: bookId) {
+    if !isLocalOnlyContent, let session = activeSession {
+      if let syncedBook = try? await SyncService.syncBook(bookId: bookId, session: session) {
         resolvedBook = syncedBook
       }
     }
@@ -42,10 +59,10 @@ struct ReaderContentService {
     // Refresh Divina manifest only when online and the book is not downloaded offline.
     if !isLocalOnlyContent, !isBookDownloaded {
       do {
-        let manifest = try await BookService.getBookManifest(id: book.id)
+        let manifest = try await BookService.getBookManifest(id: book.id, session: requireSession())
         let toc = await ReaderManifestService(bookId: book.id).parseTOC(manifest: manifest)
         let database = await DatabaseOperator.databaseIfConfigured()
-        await database?.updateBookTOC(bookId: book.id, toc: toc)
+        await database?.updateBookTOC(bookId: book.id, instanceId: instanceId, toc: toc)
       } catch {
         // Silently fail - we'll use cached manifest
       }
@@ -55,8 +72,8 @@ struct ReaderContentService {
   func loadSeries(for book: Book) async -> Series? {
     let database = await DatabaseOperator.databaseIfConfigured()
     var series = await database?.fetchSeries(id: book.seriesId)
-    if series == nil && !isLocalOnlyContent {
-      series = try? await SyncService.syncSeriesDetail(seriesId: book.seriesId)
+    if series == nil, !isLocalOnlyContent, let session = activeSession {
+      series = try? await SyncService.syncSeriesDetail(seriesId: book.seriesId, session: session)
     }
     return series
   }
@@ -65,15 +82,15 @@ struct ReaderContentService {
     let database = await DatabaseOperator.databaseIfConfigured()
     let storedPages: [BookPage]
     let shouldRefreshCachedPages: Bool
-    if let localPages = await database?.fetchPages(id: book.id) {
+    if let localPages = await database?.fetchPages(id: book.id, instanceId: instanceId) {
       storedPages = localPages
       shouldRefreshCachedPages =
         !AppConfig.capabilities.shouldDownloadBeforeReading(
           preferOfflineFirst: AppConfig.offlineFirstReading, kind: book.downloadInfo.kind)
         && !isLocalOnlyContent
     } else if !isLocalOnlyContent {
-      storedPages = try await BookService.getBookPages(id: book.id)
-      await database?.updateBookPages(bookId: book.id, pages: storedPages)
+      storedPages = try await BookService.getBookPages(id: book.id, session: requireSession())
+      await database?.updateBookPages(bookId: book.id, instanceId: instanceId, pages: storedPages)
       shouldRefreshCachedPages = false
     } else {
       throw APIError.offline
@@ -102,12 +119,12 @@ struct ReaderContentService {
         return nil
       }
 
-      guard let localPages = await database?.fetchPages(id: book.id) else {
+      guard let localPages = await database?.fetchPages(id: book.id, instanceId: instanceId) else {
         return nil
       }
       fetchedPages = localPages
       shouldRefreshCachedPages = false
-    } else if let cachedPages = await database?.fetchPages(id: book.id) {
+    } else if let cachedPages = await database?.fetchPages(id: book.id, instanceId: instanceId) {
       fetchedPages = cachedPages
       shouldRefreshCachedPages = !isLocalOnlyContent
     } else {
@@ -116,8 +133,8 @@ struct ReaderContentService {
       }
 
       do {
-        fetchedPages = try await BookService.getBookPages(id: book.id)
-        await database?.updateBookPages(bookId: book.id, pages: fetchedPages)
+        fetchedPages = try await BookService.getBookPages(id: book.id, session: requireSession())
+        await database?.updateBookPages(bookId: book.id, instanceId: instanceId, pages: fetchedPages)
         shouldRefreshCachedPages = false
       } catch {
         logger.error("❌ Failed to preload segment pages for book \(book.id): \(error)")
@@ -147,7 +164,7 @@ struct ReaderContentService {
 
     if resolvedPages.contains(where: { !$0.hasValidDimensions }) {
       resolvedPages = await BookContentStore.shared.fillMissingPageDimensions(
-        instanceId: AppConfig.current.instanceId,
+        instanceId: instanceId,
         bookId: book.id,
         pages: resolvedPages
       )
@@ -163,7 +180,7 @@ struct ReaderContentService {
     guard bookChanged || pages.contains(where: { !$0.hasValidDimensions }) else { return nil }
 
     do {
-      let serverPages = try await BookService.getBookPages(id: book.id)
+      let serverPages = try await BookService.getBookPages(id: book.id, session: requireSession())
       let refreshedPages: [BookPage]
       if bookChanged {
         // A changed file can reuse a page's number and file name for another
@@ -174,7 +191,7 @@ struct ReaderContentService {
         refreshedPages = preservingKnownDimensions(in: serverPages, from: pages)
       }
       if let database = await DatabaseOperator.databaseIfConfigured() {
-        await database.updateBookPages(bookId: book.id, pages: refreshedPages)
+        await database.updateBookPages(bookId: book.id, instanceId: instanceId, pages: refreshedPages)
       }
       return refreshedPages
     } catch {
@@ -227,9 +244,9 @@ struct ReaderContentService {
       }
       if !isLocalOnlyContent {
         do {
-          let manifest = try await BookService.getBookManifest(id: book.id)
+          let manifest = try await BookService.getBookManifest(id: book.id, session: requireSession())
           let toc = await ReaderManifestService(bookId: book.id).parseTOC(manifest: manifest)
-          await database?.updateBookTOC(bookId: book.id, toc: toc)
+          await database?.updateBookTOC(bookId: book.id, instanceId: instanceId, toc: toc)
           return toc
         } catch {
           logger.error("❌ Failed to load TOC from manifest for book \(book.id): \(error)")
@@ -247,7 +264,6 @@ struct ReaderContentService {
   }
 
   func loadBookNavigation(for book: Book, readListId: String?) async -> [Book] {
-    let instanceId = AppConfig.current.instanceId
     let database = await DatabaseOperator.databaseIfConfigured()
     let cachedBooks =
       await database?.fetchBookNavigationBooks(
@@ -261,11 +277,14 @@ struct ReaderContentService {
     }
 
     do {
+      let session = try requireSession()
       if let readListId {
-        try await SyncService.syncAllReadListBooks(readListId: readListId, instanceId: instanceId)
+        try await SyncService.syncAllReadListBooks(readListId: readListId, session: session)
       } else {
-        try await SyncService.syncAllSeriesBooks(seriesId: book.seriesId)
+        try await SyncService.syncAllSeriesBooks(seriesId: book.seriesId, session: session)
       }
+    } catch is CancellationError {
+      return cachedBooks.contains(where: { $0.id == book.id }) ? cachedBooks : [book]
     } catch {
       logger.warning("⚠️ Failed to refresh book navigation for \(book.id): \(error)")
     }
@@ -285,7 +304,6 @@ struct ReaderContentService {
   func resolveAdjacentBooks(for bookId: String, readListId: String?) async -> (
     previous: Book?, next: Book?
   ) {
-    let instanceId = AppConfig.current.instanceId
     let database = await DatabaseOperator.databaseIfConfigured()
 
     var resolvedNextBook = await resolveAdjacentBook(
@@ -314,6 +332,7 @@ struct ReaderContentService {
         )
       }
     }
+    guard activeSession != nil else { return (nil, nil) }
     let resolvedPreviousBook = await resolveAdjacentBook(
       direction: .previous,
       bookId: bookId,
@@ -348,24 +367,30 @@ struct ReaderContentService {
     }
 
     do {
+      let session = try requireSession()
       let resolvedBook: Book?
       switch direction {
       case .previous:
         resolvedBook = try await BookService.getPreviousBook(
           bookId: bookId,
-          readListId: readListId
+          readListId: readListId,
+          session: session
         )
       case .next:
         resolvedBook = try await BookService.getNextBook(
           bookId: bookId,
-          readListId: readListId
+          readListId: readListId,
+          session: session
         )
       }
 
+      guard session.isActive else { return nil }
       if let resolvedBook, let database {
         await database.upsertBook(dto: resolvedBook, instanceId: instanceId)
       }
       return resolvedBook
+    } catch is CancellationError {
+      return nil
     } catch {
       logger.warning(
         "⚠️ Failed to resolve \(direction == .next ? "next" : "previous") book from server for \(bookId): \(error)"
