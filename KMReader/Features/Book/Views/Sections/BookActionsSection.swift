@@ -5,10 +5,8 @@
 
 import SwiftUI
 
-/// The book detail page's action block: a prominent capsule Read button
-/// filling the action card, carrying the action label over a page/progress
-/// detail line like the series continue-reading button, then Peek and the
-/// download toggle as a secondary row. Alignment follows
+/// The book detail page's action block: a prominent Read button, then Peek
+/// and the download toggle as a secondary row. Alignment follows
 /// `detailHeroCentered`. Series navigation lives on the hero's series title
 /// instead of a button here.
 struct BookActionsSection: View {
@@ -21,32 +19,16 @@ struct BookActionsSection: View {
 
   private var readLabel: String {
     if book.hasStartedReading && !book.isCompleted {
-      return String(localized: "Resume Reading")
+      return String(localized: "Continue")
     } else {
-      return String(localized: "Start Reading")
+      return String(localized: "Read")
     }
-  }
-
-  private var readDetail: Text {
-    if let progress = book.readProgress, book.isInProgress {
-      guard book.media.pagesCount > 0 else {
-        return Text("Page \(progress.page)")
-      }
-      let value = min(max(Double(progress.page) / Double(book.media.pagesCount), 0), 1)
-      return Text("Page \(progress.page)") + Text(verbatim: " · ")
-        + Text(value, format: .percent.precision(.fractionLength(0)))
-    }
-    if book.media.pagesCount > 0 {
-      return Text("\(book.media.pagesCount) pages")
-    }
-    return Text(book.media.statusValue.label)
   }
 
   var body: some View {
     VStack(alignment: heroCentered ? .center : .leading, spacing: 8) {
       ReadingActionButton(
         label: readLabel,
-        detail: readDetail,
         action: {
           readerActions.open(book: book, incognito: false)
         }

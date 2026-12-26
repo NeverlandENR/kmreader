@@ -37,10 +37,10 @@ struct DashboardReadListsShelfView: View {
         ScrollView(.horizontal, showsIndicators: false) {
           LazyHStack(alignment: .top, spacing: LayoutConfig.defaultSpacing) {
             ForEach(readListIds, id: \.self) { readListId in
-              ReadListQueryItemView(readListId: readListId, layout: .grid) {
+              ReadListQueryItemView(readListId: readListId, layout: .largeGrid) {
                 readListIds.removeAll { $0 == readListId }
               }
-              .frame(width: LayoutConfig.gridCardWidth)
+              .frame(width: LayoutConfig.largeGridCardWidth)
             }
           }
           .padding(.horizontal)

@@ -52,8 +52,8 @@ struct SeriesDetailChipsView: View {
 
   /// Series tags first (sorted), then book-only tags (sorted) — preserves web UI behavior
   private var combinedTagItems: [String] {
-    let seriesTags = (series.metadata.tags ?? []).filter { !$0.isEmpty }.localizedSorted()
-    let bookTags = (series.booksMetadata.tags ?? []).filter { !$0.isEmpty }
+    let seriesTags = ComicRating.excludingRatings(series.metadata.tags ?? []).filter { !$0.isEmpty }.localizedSorted()
+    let bookTags = ComicRating.excludingRatings(series.booksMetadata.tags ?? []).filter { !$0.isEmpty }
 
     let seriesSet = Set(seriesTags)
     let bookOnly = Set(bookTags).subtracting(seriesSet).localizedSorted()

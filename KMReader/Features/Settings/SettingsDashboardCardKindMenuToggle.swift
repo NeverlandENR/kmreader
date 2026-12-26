@@ -8,7 +8,7 @@ import SwiftUI
 /// The switch for the card kind menu shown at the trailing edge of each
 /// dashboard section header.
 struct SettingsDashboardCardKindMenuToggle: View {
-  @AppStorage("showDashboardCardKindMenu") private var showDashboardCardKindMenu: Bool = true
+  @AppStorage("showDashboardCardKindMenu") private var showDashboardCardKindMenu: Bool = false
 
   var body: some View {
     Toggle(isOn: $showDashboardCardKindMenu) {

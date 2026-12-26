@@ -63,12 +63,12 @@ struct BookHorizontalCardView: View {
       downloadIcon: item.downloadStatus.displayIcon,
       downloadSpinning: item.downloadStatus.isPending,
       downloadColor: item.downloadStatus.failureColor
-    ) { palette in
+    ) {
       Spacer(minLength: 0)
 
       Text(item.bookTitleLine)
         .font(.system(size: LayoutConfig.horizontalCardFontSize, weight: .semibold))
-        .foregroundColor(titleColor(palette: palette))
+        .foregroundColor(item.isCompleted ? .secondary : .primary)
         .lineLimit(2)
         .multilineTextAlignment(.leading)
         .padding(.bottom, 4)
@@ -77,18 +77,24 @@ struct BookHorizontalCardView: View {
         Label(item.oneshotLine, systemImage: ContentIcon.oneshot)
           .labelStyle(.compact)
           .font(.system(size: LayoutConfig.horizontalCardSeriesFontSize))
-          .foregroundColor(palette.seriesColor)
+          .foregroundColor(.secondary)
           .lineLimit(1)
       } else if !item.seriesTitle.isEmpty {
         Text(item.seriesTitle)
           .font(.system(size: LayoutConfig.horizontalCardSeriesFontSize))
-          .foregroundColor(palette.seriesColor)
+          .foregroundColor(.secondary)
           .lineLimit(1)
       }
 
       Spacer(minLength: 0)
 
-      bottomBar(palette: palette)
+      if item.isInProgress {
+        ProgressView(value: item.progress)
+          .tint(.primary)
+          .padding(.bottom, 4)
+      }
+
+      bottomBar
 
       Spacer(minLength: 0)
     } menu: {
@@ -122,13 +128,8 @@ struct BookHorizontalCardView: View {
     }
   }
 
-  private func titleColor(palette: HorizontalCardPalette) -> Color {
-    if palette.isTinted { return item.isCompleted ? .white.opacity(0.7) : .white }
-    return item.isCompleted ? .secondary : .primary
-  }
-
   @ViewBuilder
-  private func bottomBar(palette: HorizontalCardPalette) -> some View {
+  private var bottomBar: some View {
     HStack(spacing: 4) {
       let mediaStatus = item.media.statusValue
       if item.isUnavailable {
@@ -138,22 +139,20 @@ struct BookHorizontalCardView: View {
         Text(mediaStatus.label)
           .foregroundColor(mediaStatus.color)
       } else {
-        if !item.isCompleted && item.progress > 0 && item.progress < 1 {
-          Text(item.progress, format: .percent.precision(.fractionLength(0)))
-          Text("•")
-        }
         // Completion is a flag, not page / pageCount: the last page of an
         // unfinished book (or a single-chapter EPUB) also reaches 100%.
         if item.isCompleted {
           Image(systemName: ReadStatus.read.icon)
-            .foregroundColor(palette.metaColor)
-            .font(.system(size: LayoutConfig.horizontalCardMetaFontSize))
+          Text(item.completedMetaText)
+        } else if let progressPage = item.progressPage {
+          Text("Page \(progressPage) of \(item.mediaPagesCount)")
+        } else {
+          Text("\(item.mediaPagesCount) pages")
         }
-        Text(item.isCompleted ? item.completedMetaText : "\(item.mediaPagesCount) pages")
       }
     }
     .font(.system(size: LayoutConfig.horizontalCardMetaFontSize))
-    .foregroundColor(palette.metaColor)
+    .foregroundColor(.secondary)
     .lineLimit(1)
   }
 

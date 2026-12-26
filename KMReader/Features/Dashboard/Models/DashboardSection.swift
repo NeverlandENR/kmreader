@@ -264,13 +264,16 @@ enum DashboardSection: String, CaseIterable, Identifiable, Codable, Sendable {
     }
   }
 
-  func fetchOfflineBookIds(libraryIds: [String], offset: Int, limit: Int) async -> [String] {
+  func fetchOfflineBookIds(
+    libraryIds: [String], offset: Int, limit: Int, includesGuides: Bool = true
+  ) async -> [String] {
     guard let database = try? await DatabaseOperator.database() else { return [] }
     return await database.fetchDashboardOfflineBookIds(
       section: self,
       libraryIds: libraryIds,
       offset: offset,
-      limit: limit
+      limit: limit,
+      includesGuides: includesGuides
     )
   }
 

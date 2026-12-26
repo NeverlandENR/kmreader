@@ -15,11 +15,6 @@ struct DashboardHeroView: View {
   @State private var banners = ReadListBannerStore.shared
   @State private var isHovering = false
 
-  private var progress: Double {
-    guard continuation.bookCount > 0 else { return 0 }
-    return Double(continuation.booksRead) / Double(continuation.bookCount)
-  }
-
   /// The banner art's shape (2560x1100 from the Comics bot), so its covers show whole.
   static let bannerAspect: CGFloat = 2560 / 1100
 
@@ -27,13 +22,21 @@ struct DashboardHeroView: View {
   static let bannerArtStart: CGFloat = 0.4
 
   private static let inset: CGFloat = 28
+  private static let artGap: CGFloat = 8
+  /// Room for the two buttons side by side.
+  private static let minimumDetailsWidth: CGFloat = 260
 
   @State private var width: CGFloat = 1000
 
   /// Beside banner art the text ends before the covers; the blurred fallback has nothing to keep clear of.
   private var detailsWidth: CGFloat {
     guard banners.banner(for: continuation.readListId) != nil else { return 504 }
-    return min(max(width * Self.bannerArtStart - Self.inset - 8, 250), 504)
+    return min(max(width * Self.bannerArtStart - Self.inset - Self.artGap, Self.minimumDetailsWidth), 504)
+  }
+
+  /// In a narrow window the art moves right, off the edge, so its covers still start after the text.
+  private var bannerOffset: CGFloat {
+    max(0, Self.inset + detailsWidth + Self.artGap - width * Self.bannerArtStart)
   }
 
   private var heroHeight: CGFloat {
@@ -66,7 +69,9 @@ struct DashboardHeroView: View {
     .shadow(color: .black.opacity(isHovering ? 0.35 : 0.2), radius: isHovering ? 18 : 10, y: 6)
     .scaleEffect(isHovering ? 1.005 : 1)
     .animation(.easeOut(duration: 0.25), value: isHovering)
-    .onHover { isHovering = $0 }
+    #if !os(tvOS)
+      .onHover { isHovering = $0 }
+    #endif
     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     .padding(.horizontal)
     .padding(.vertical, 12)
@@ -81,6 +86,8 @@ struct DashboardHeroView: View {
       Image(platformImage: banner)
         .resizable()
         .aspectRatio(contentMode: .fill)
+        .offset(x: bannerOffset)
+        .background(Color.black)
         .transition(.opacity)
     } else {
       ThumbnailImage(
@@ -99,11 +106,6 @@ struct DashboardHeroView: View {
 
   private var details: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text(String(localized: "Continue Your List").uppercased())
-        .font(.caption.weight(.bold))
-        .foregroundStyle(.white.opacity(0.7))
-        .tracking(1.2)
-
       Text(continuation.readListName)
         .font(.system(size: 34, weight: .heavy))
         .foregroundStyle(.white)
@@ -117,7 +119,7 @@ struct DashboardHeroView: View {
         .lineLimit(1)
 
       VStack(alignment: .leading, spacing: 4) {
-        ProgressView(value: progress)
+        ProgressView(value: continuation.listProgress)
           .tint(.white)
           .frame(maxWidth: 220)
         ReadListContinuationProgressText(continuation: continuation, showsBookProgress: false)

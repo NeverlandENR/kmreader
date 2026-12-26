@@ -14,18 +14,34 @@ struct SettingsBadgeRow: View {
   var badge: String? = nil
   var badgeColor: Color? = nil
 
+  private var titleText: some View {
+    Text(title)
+      .modifier(SelectedRowForegroundModifier())
+  }
+
+  private var iconBadge: some View {
+    Image(systemName: icon)
+      .font(.footnote)
+      .fontWeight(.semibold)
+      .foregroundStyle(.white)
+      .frame(width: 29, height: 29)
+      .background(color, in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+  }
+
   var body: some View {
     HStack {
-      Label {
-        Text(title)
-      } icon: {
-        Image(systemName: icon)
-          .font(.footnote)
-          .fontWeight(.semibold)
-          .foregroundStyle(.white)
-          .frame(width: 29, height: 29)
-          .background(color, in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-      }
+      #if os(macOS)
+        // Outside a Label: the system restyles a sidebar label's icon on a selected row, washing out its color.
+        iconBadge
+          .drawingGroup()
+        titleText
+      #else
+        Label {
+          titleText
+        } icon: {
+          iconBadge
+        }
+      #endif
       Spacer()
       if let subtitle {
         Text(subtitle)

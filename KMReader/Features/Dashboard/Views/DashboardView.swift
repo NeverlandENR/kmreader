@@ -148,7 +148,7 @@ struct DashboardView: View {
         if let hero = continuations.first {
           DashboardHeroView(continuation: hero)
         }
-        // The posters sit under the lists being read, or right under the banner when that row is off.
+        // The posters carry each list's progress, so they stand in for the lists-in-progress row.
         if !renderedSections.contains(.readListsInProgress) {
           DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
         }
@@ -156,8 +156,12 @@ struct DashboardView: View {
         let hidden = hiddenIdsBySection
         ForEach(renderedSections, id: \.id) { section in
           if section == .readListsInProgress {
-            ReadListsInProgressSectionView(section: section, skipping: continuations.first?.readListId)
-            DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
+            if isOffline || current.isLocal {
+              // The posters come from the server; this row works from local data.
+              ReadListsInProgressSectionView(section: section, skipping: continuations.first?.readListId)
+            } else {
+              DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
+            }
           } else {
             DashboardSectionView(section: section, viewModel: viewModel, hiddenIds: hidden[section] ?? [])
           }

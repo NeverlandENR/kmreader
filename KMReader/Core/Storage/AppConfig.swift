@@ -473,7 +473,7 @@ enum AppConfig {
       if UserDefaults.standard.object(forKey: "showDashboardSectionGradientBackground") != nil {
         return UserDefaults.standard.bool(forKey: "showDashboardSectionGradientBackground")
       }
-      return true
+      return false
     }
     set {
       UserDefaults.standard.set(newValue, forKey: "showDashboardSectionGradientBackground")
@@ -1182,7 +1182,9 @@ enum AppConfig {
     return readListsSkippingLowRated.contains(readListId)
   }
 
-  private static nonisolated func storedDouble(_ key: String, default value: Double, in range: ClosedRange<Double>) -> Double {
+  private static nonisolated func storedDouble(_ key: String, default value: Double, in range: ClosedRange<Double>)
+    -> Double
+  {
     guard UserDefaults.standard.object(forKey: key) != nil else { return value }
     return min(max(UserDefaults.standard.double(forKey: key), range.lowerBound), range.upperBound)
   }

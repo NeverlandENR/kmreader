@@ -14,6 +14,10 @@ struct ReadListCardView: View {
 
   @State private var showEditSheet = false
 
+  private var continuation: ReadListContinuation? {
+    ReadListReadingService.shared.continuations.first { $0.readListId == item.readListId }
+  }
+
   var body: some View {
     GridCardView(
       thumbnailId: item.readListId,
@@ -21,7 +25,9 @@ struct ReadListCardView: View {
       title: item.name,
       cardWidth: cardWidth,
       navigationLink: NavDestination.readListDetail(readListId: item.readListId),
-      titleLeadingSystemImage: item.isPinned ? "pin.fill" : nil
+      titleLeadingSystemImage: item.isPinned ? "pin.fill" : nil,
+      progress: continuation?.listProgress,
+      isInProgress: continuation != nil
     ) {
       ReadListContextMenu(
         readListId: item.readListId,
@@ -41,13 +47,22 @@ struct ReadListCardView: View {
         onMutationCompleted: onMutationCompleted
       )
     } detail: {
-      Text("\(item.bookCount) books")
+      countText
     } overlayDetail: {
-      Text("\(item.bookCount) books")
+      countText
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .sheet(isPresented: $showEditSheet) {
       ReadListEditSheet(readList: item.readList)
+    }
+  }
+
+  @ViewBuilder
+  private var countText: some View {
+    if let continuation {
+      ReadListContinuationProgressText(continuation: continuation, showsBookProgress: false)
+    } else {
+      Text("\(item.bookCount) books")
     }
   }
 

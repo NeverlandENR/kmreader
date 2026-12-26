@@ -27,6 +27,8 @@ struct OfflineView: View {
   @State private var shortcutsWidth: CGFloat = PlatformHelper.isPad ? .infinity : 0
   @State private var downloadStats: (count: Int, sizeBytes: Int64)?
   @State private var downloadedSeriesCount = 0
+  /// Across every library; assumed until counted, so the page never flashes its empty state.
+  @State private var hasDownloads = true
   #if os(iOS) || os(macOS)
     @State private var showLibraryPicker = false
     @State private var scopeStore = LibraryScopeStore()
@@ -157,24 +159,28 @@ struct OfflineView: View {
           .padding(.top, librarySelection == nil ? 12 : 0)
           .padding(.bottom, 12)
 
-        HStack {
-          BrowseContentTypeMenu(
-            selection: offlineContentBinding,
-            types: [.series, .books],
-            counts: offlineContentCounts
-          )
-          #if os(iOS) || os(macOS)
-            chipCaptionText
-              .font(.caption)
-              .lineLimit(1)
-              .truncationMode(.tail)
-          #endif
-          Spacer()
-        }
-        .padding(.horizontal)
-        .padding(.bottom, 8)
+        if hasDownloads {
+          HStack {
+            BrowseContentTypeMenu(
+              selection: offlineContentBinding,
+              types: [.series, .books],
+              counts: offlineContentCounts
+            )
+            #if os(iOS) || os(macOS)
+              chipCaptionText
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            #endif
+            Spacer()
+          }
+          .padding(.horizontal)
+          .padding(.bottom, 8)
 
-        browseContentView
+          browseContentView
+        } else {
+          nothingDownloadedView
+        }
       }
       .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { shortcutsWidth = $0 }
     }
@@ -264,6 +270,23 @@ struct OfflineView: View {
     }
   }
 
+  private var nothingDownloadedView: some View {
+    ContentUnavailableView {
+      Text("Nothing downloaded yet")
+        .font(.title3.bold())
+    } description: {
+      Text("Comics you download can be read without a connection.")
+    } actions: {
+      if !isOffline {
+        NavigationLink(value: NavDestination.browse(scope: .all)) {
+          Text("Browse Comics")
+        }
+        .adaptiveButtonStyle(.borderedProminent)
+      }
+    }
+    .padding(.top, 60)
+  }
+
   @ViewBuilder
   private var browseContentView: some View {
     switch resolvedOfflineContent {
@@ -311,12 +334,7 @@ struct OfflineView: View {
 
   private var tasksShortcut: some View {
     NavigationLink(value: NavDestination.settingsOfflineTasks) {
-      OfflineShortcutRow(
-        title: OfflineSection.tasks.title,
-        subtitle: String(localized: "offline.shortcuts.tasks.subtitle"),
-        systemImage: OfflineSection.tasks.icon,
-        color: OfflineSection.tasks.color
-      ) {
+      OfflineShortcutRow(title: OfflineSection.tasks.title) {
         OfflineTasksStatusView()
       }
     }
@@ -326,12 +344,7 @@ struct OfflineView: View {
 
   private var booksShortcut: some View {
     NavigationLink(value: NavDestination.settingsOfflineBooks) {
-      OfflineShortcutRow(
-        title: OfflineSection.books.title,
-        subtitle: String(localized: "offline.shortcuts.books.subtitle"),
-        systemImage: OfflineSection.books.icon,
-        color: OfflineSection.books.color
-      ) {
+      OfflineShortcutRow(title: OfflineSection.books.title) {
         OfflineBooksCountView()
       }
     }
@@ -366,6 +379,7 @@ struct OfflineView: View {
         instanceId: instanceId, libraryIds: libraryIds)
       downloadedSeriesCount = await database.fetchDownloadedSeriesCount(
         instanceId: instanceId, libraryIds: libraryIds)
+      hasDownloads = await database.fetchOfflineBooksStats(instanceId: instanceId, libraryIds: []).count > 0
     }
   #endif
 }

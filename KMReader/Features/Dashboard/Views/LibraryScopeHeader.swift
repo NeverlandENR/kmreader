@@ -9,7 +9,7 @@ import SwiftUI
 /// icon, the scope icon and title, then a single truncating facts line —
 /// file size first, then series/books counts
 /// (admin-only metrics; the line degrades to the bare title without them).
-/// The row always renders — the title stays blank until the library list
+/// Outside macOS the row always renders — the title stays blank until the library list
 /// arrives — so the sections below never jump when it appears.
 struct LibraryScopeHeader: View {
   let isConnecting: Bool
@@ -55,7 +55,23 @@ struct LibraryScopeHeader: View {
     return LibraryMetricsText.sizeAndMetrics(for: facts)
   }
 
+  /// The Mac sidebar already names the library and counts its books, so the line only speaks up about
+  /// the connection there.
+  private var isShown: Bool {
+    #if os(macOS)
+      return !current.isLocal && (isOffline || isConnecting)
+    #else
+      return true
+    #endif
+  }
+
   var body: some View {
+    if isShown {
+      row
+    }
+  }
+
+  private var row: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       if !current.isLocal {
         Image(systemName: isOffline ? AppIcon.connectionOffline : AppIcon.connectionOnline)

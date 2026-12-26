@@ -173,11 +173,20 @@ struct DivinaReaderView: View {
       && (!viewModel.hasPages || showingControls)
   }
 
+  /// On the Mac the controls carry the page count, so the number beside the page steps aside for them.
+  private var showsPageNumberOnPage: Bool {
+    #if os(macOS)
+      return showPageNumber && !shouldShowControls
+    #else
+      return showPageNumber
+    #endif
+  }
+
   private var renderConfig: ReaderRenderConfig {
     ReaderRenderConfig(
       tapZoneMode: tapZoneMode,
       tapZoneInversionMode: tapZoneInversionMode,
-      showPageNumber: showPageNumber,
+      showPageNumber: showsPageNumberOnPage,
       showPageShadow: showPageShadow,
       readerBackground: readerBackground,
       enableLiveText: enableLiveText && !panelModeActive && !isExitingPanelMode,

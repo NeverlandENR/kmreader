@@ -186,7 +186,8 @@ extension DatabaseOperator {
     section: DashboardSection,
     libraryIds: [String],
     offset: Int,
-    limit: Int
+    limit: Int,
+    includesGuides: Bool
   ) -> [String] {
     guard limit > 0 else { return [] }
     let instanceId = AppConfig.current.instanceId
@@ -198,7 +199,8 @@ extension DatabaseOperator {
             instanceId: instanceId,
             libraryIds: libraryIds,
             offset: offset,
-            limit: limit
+            limit: limit,
+            includesGuides: includesGuides
           )
         }
 
@@ -210,6 +212,7 @@ extension DatabaseOperator {
         var arguments: StatementArguments = [instanceId]
 
         Self.appendSQLInFilter(column: "library_id", values: libraryIds, sql: &sql, arguments: &arguments)
+        if !includesGuides { sql += "\n\(Self.excludesGuidesSQL)" }
 
         switch section {
         case .keepReading:
@@ -239,12 +242,17 @@ extension DatabaseOperator {
       }) ?? []
   }
 
+  /// A reading list's guide pages carry the "guide" tag.
+  private static let excludesGuidesSQL =
+    "AND meta_tags_index NOT LIKE '%\(MetadataIndex.encode(value: ComicRating.guide.tag))%'"
+
   private func fetchDashboardOfflineOnDeckBookIds(
     db: Database,
     instanceId: String,
     libraryIds: [String],
     offset: Int,
-    limit: Int
+    limit: Int,
+    includesGuides: Bool
   ) throws -> [String] {
     var sql = """
       WITH on_deck_series AS (
@@ -282,6 +290,7 @@ extension DatabaseOperator {
         WHERE instance_id = ?
           AND progress_completed IS NULL
           AND series_id IN (SELECT series_id FROM on_deck_series)
+          \(includesGuides ? "" : Self.excludesGuidesSQL)
       )
       SELECT candidate.book_id
       FROM candidate_books candidate

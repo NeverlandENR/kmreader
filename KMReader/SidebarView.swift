@@ -114,15 +114,15 @@ struct SidebarView: View {
   private var listContent: some View {
     Section {
       NavigationLink(value: NavDestination.home) {
-        Label(TabItem.home.title, systemImage: "house")
+        SidebarItemLabel(title: TabItem.home.title, systemImage: "house")
       }
       if !current.isLocal {
         NavigationLink(value: NavDestination.offline) {
-          Label(TabItem.offline.title, systemImage: TabItem.offline.icon)
+          SidebarItemLabel(title: TabItem.offline.title, systemImage: TabItem.offline.icon)
         }
       }
       NavigationLink(value: NavDestination.server) {
-        Label(TabItem.server.title, systemImage: TabItem.server.icon)
+        SidebarItemLabel(title: TabItem.server.title, systemImage: TabItem.server.icon)
       }
     }
 
@@ -131,15 +131,13 @@ struct SidebarView: View {
         if !dashboard.libraryIds.isEmpty {
           NavigationLink(value: NavDestination.browse(scope: .pinned)) {
             SidebarItemLabel(
-              title: String(localized: "library.scope.pinned", defaultValue: "Pinned"),
-              count: nil
+              title: String(localized: "library.scope.pinned", defaultValue: "Pinned")
             )
           }
         }
         NavigationLink(value: NavDestination.browse(scope: .all)) {
           SidebarItemLabel(
-            title: String(localized: "All Libraries"),
-            count: nil
+            title: String(localized: "All Libraries")
           )
         }
         ForEach(store.libraries) { library in
@@ -147,8 +145,7 @@ struct SidebarView: View {
             selection: LibrarySelection(sidebarItem: library))
           NavigationLink(value: destination) {
             SidebarItemLabel(
-              title: library.name,
-              count: library.displayBookCount
+              title: library.name
             )
             .contextMenu {
               if current.capabilities.canAdministerOnline {
@@ -172,7 +169,6 @@ struct SidebarView: View {
       NavigationLink(value: NavDestination.browseLists) {
         SidebarItemLabel(
           title: String(localized: "tab.lists", defaultValue: "Lists"),
-          count: nil,
           systemImage: ContentIcon.lists
         )
       }

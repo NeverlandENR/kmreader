@@ -44,16 +44,13 @@ struct SeriesDetailContentView<Actions: View>: View {
           SeriesHeroInfoView(series: series)
         }
 
-        DetailActionCard {
+        VStack(alignment: .leading, spacing: 10) {
           SeriesBookCountView(series: series)
 
           actions
         }
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity, alignment: isNarrowLayout ? .center : .leading)
-
-        DetailTimestampsView(created: series.created, lastModified: series.lastModified)
-          .frame(maxWidth: .infinity, alignment: isNarrowLayout ? .center : .leading)
       }
       .environment(\.detailHeroCentered, isNarrowLayout)
 

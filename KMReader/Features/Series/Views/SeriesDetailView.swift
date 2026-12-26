@@ -581,8 +581,7 @@ extension SeriesDetailView {
   private var seriesActions: some View {
     if showsInlineReadingAction {
       SeriesReadingActionButton(
-        caption: readingActionCaption,
-        title: readingDisplayTitle,
+        label: inlineReadingLabel,
         isResolving: isResolvingReadingTarget
       ) {
         continueReading()
@@ -717,6 +716,13 @@ extension SeriesDetailView {
     return "\(readLabel) · \(readingProgressSummary)"
   }
 
+  private var inlineReadingLabel: String {
+    guard readingTargetBookForCurrentContext != nil else { return readLabel }
+    return isResumingReading
+      ? String(localized: "Continue \(readingDisplayTitle)")
+      : String(localized: "Read \(readingDisplayTitle)")
+  }
+
   private var readingDisplayTitle: String {
     guard let book = readingTargetBookForCurrentContext else {
       return isResolvingReadingTarget ? String(localized: "Loading...") : navigationTitle
@@ -724,7 +730,7 @@ extension SeriesDetailView {
     if book.oneshot || book.metadata.number.isEmpty {
       return book.metadata.title
     }
-    return "#\(book.metadata.number) - \(book.metadata.title)"
+    return book.readerChapterTitle
   }
 
   /// Publishes the current continue-reading state to the shared context that

@@ -141,7 +141,8 @@ final class DashboardViewModel {
         ids = await section.fetchOfflineBookIds(
           libraryIds: libraryIds,
           offset: page * pageSize,
-          limit: pageSize
+          limit: pageSize,
+          includesGuides: false
         )
       case .series:
         ids = await section.fetchOfflineSeriesIds(
@@ -169,10 +170,12 @@ final class DashboardViewModel {
           let result = try await section.fetchBooks(libraryIds: libraryIds, page: page, size: pageSize),
           loadID == sectionStates[section]?.pagination.loadID
         else { return }
-        let ids = result.content.map(\.id)
+        // A reading list's guide pages belong to the list, not among the comics to pick up.
+        let books = result.content.filter { ComicRating(tags: $0.metadata.tags) != .guide }
+        let ids = books.map(\.id)
         if isFirstPage {
           _ = sectionCacheStore.updateIfChanged(section: section, ids: ids)
-          section.widgetDataTarget?.update(books: result.content, instanceId: instanceId, libraryIds: libraryIds)
+          section.widgetDataTarget?.update(books: books, instanceId: instanceId, libraryIds: libraryIds)
         }
         applyPage(section: section, ids: ids, moreAvailable: !result.last)
       case .series:

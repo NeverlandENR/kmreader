@@ -28,6 +28,12 @@ nonisolated enum ComicRating: Int, CaseIterable, Comparable, Sendable {
     self = best
   }
 
+  /// `tags` without the ones that only carry a chart rating or mark a guide page.
+  static func excludingRatings(_ tags: [String]) -> [String] {
+    let ratingTags = Set(allCases.map(\.tag))
+    return tags.filter { !ratingTags.contains($0.lowercased().trimmingCharacters(in: .whitespaces)) }
+  }
+
   static func < (lhs: ComicRating, rhs: ComicRating) -> Bool {
     lhs.rawValue < rhs.rawValue
   }

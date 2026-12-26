@@ -55,12 +55,9 @@ struct BookDetailView: View {
             book: book,
             downloadStatus: downloadStatus,
             protectionSources: item?.protectionSources ?? [],
-            inSheet: false
+            inSheet: false,
+            readLists: item == nil ? [] : readLists
           )
-
-          if item != nil {
-            DetailMembershipSection(readLists: readLists)
-          }
         } else if hasError {
           ContentUnavailableView {
             Label("Failed to load book details", systemImage: AppIcon.loadError)

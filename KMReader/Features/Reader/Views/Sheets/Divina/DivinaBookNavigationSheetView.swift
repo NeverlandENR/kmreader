@@ -53,7 +53,7 @@ struct DivinaBookNavigationSheetView: View {
     } label: {
       HStack(spacing: 12) {
         VStack(alignment: .leading, spacing: 4) {
-          Text(book.oneshot ? book.metadata.title : "#\(book.metadata.number) - \(book.metadata.title)")
+          Text(book.oneshot ? book.metadata.title : book.readerChapterTitle)
             .fontWeight(isCurrent ? .semibold : .regular)
             .lineLimit(2)
           if showsSeriesTitle && !book.seriesTitle.isEmpty {

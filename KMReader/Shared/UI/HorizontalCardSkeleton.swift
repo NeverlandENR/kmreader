@@ -6,9 +6,9 @@
 import SwiftUI
 
 /// Horizontal card skeleton: cover and text column form one button (one tvOS
-/// focus target) on a cover-tinted rounded background, with a passive download
-/// indicator and an ellipsis menu as separate trailing targets. Owns the tint
-/// loading and the card chrome; cards supply their text column and menu.
+/// focus target) on a plain rounded background, with a passive download
+/// indicator and an ellipsis menu as separate trailing targets. Owns the
+/// card chrome; cards supply their text column and menu.
 struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
   let thumbnailId: String
   let thumbnailType: ThumbnailType
@@ -19,12 +19,10 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
   var onAction: (() -> Void)? = nil
   var downloadIcon: String? = nil
   var downloadSpinning: Bool = false
-  /// nil keeps the palette's meta color; failures pass red through here.
+  /// nil keeps the secondary color; failures pass red through here.
   var downloadColor: Color? = nil
-  let textColumn: (HorizontalCardPalette) -> TextColumn
+  let textColumn: () -> TextColumn
   let menu: () -> Menu
-
-  @State private var tint: ThumbnailTint
 
   init(
     thumbnailId: String,
@@ -37,7 +35,7 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
     downloadIcon: String? = nil,
     downloadSpinning: Bool = false,
     downloadColor: Color? = nil,
-    @ViewBuilder textColumn: @escaping (HorizontalCardPalette) -> TextColumn,
+    @ViewBuilder textColumn: @escaping () -> TextColumn,
     @ViewBuilder menu: @escaping () -> Menu
   ) {
     self.thumbnailId = thumbnailId
@@ -52,14 +50,6 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
     self.downloadColor = downloadColor
     self.textColumn = textColumn
     self.menu = menu
-
-    let tint = ThumbnailTint()
-    tint.warm(id: thumbnailId, type: thumbnailType)
-    _tint = State(initialValue: tint)
-  }
-
-  private var palette: HorizontalCardPalette {
-    HorizontalCardPalette(isTinted: tint.color != nil)
   }
 
   var body: some View {
@@ -72,10 +62,9 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
       RoundedRectangle(cornerRadius: 12)
-        .fill(tint.color ?? Color.cardBackground)
+        .fill(Color.cardBackground)
         .shadow(color: .black.opacity(0.2), radius: 4, x: 0, y: 2)
     }
-    .animation(.appCurve(0.18), value: palette.isTinted)
     .contentShape(Rectangle())
     #if os(iOS)
       .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 12))
@@ -83,12 +72,6 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
     .cardHoverEffect()
     .contextMenu {
       menu()
-    }
-    .task {
-      tint.load(id: thumbnailId, type: thumbnailType)
-    }
-    .onReceive(NotificationCenter.default.publisher(for: .thumbnailDidRefresh)) { notification in
-      tint.reloadIfMatches(notification)
     }
   }
 
@@ -108,7 +91,7 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
         .allowsHitTesting(false)
 
         VStack(alignment: .leading, spacing: 0) {
-          textColumn(palette)
+          textColumn()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       }
@@ -136,13 +119,13 @@ struct HorizontalCardSkeleton<TextColumn: View, Menu: View>: View {
         DownloadStatusIcon(
           systemName: downloadIcon,
           spinning: downloadSpinning,
-          color: downloadColor ?? palette.metaColor,
+          color: downloadColor ?? .secondary,
           bookId: thumbnailType == .book ? thumbnailId : nil
         )
         .font(.system(size: LayoutConfig.horizontalCardAccessoryIconSize))
       }
 
-      EllipsisMenuButton(color: palette.metaColor, hoverEffect: false) {
+      EllipsisMenuButton(color: .secondary, hoverEffect: false) {
         menu()
       }
       .font(.system(size: LayoutConfig.horizontalCardAccessoryIconSize, weight: .medium))

@@ -21,4 +21,10 @@ nonisolated struct ReadListContinuation: Equatable, Sendable {
   let booksRead: Int
   let bookCount: Int
   let lastReadAt: Date
+
+  /// How much of the list is read, from 0 to 1.
+  var listProgress: Double {
+    guard bookCount > 0 else { return 0 }
+    return Double(booksRead) / Double(bookCount)
+  }
 }

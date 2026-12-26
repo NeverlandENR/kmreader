@@ -150,7 +150,7 @@ import Foundation
         return book.metadata.title
       }
 
-      return "#\(book.metadata.number) - \(book.metadata.title)"
+      return book.readerChapterTitle
     }
 
     private func resolveReaderKind(for book: Book?) -> ReaderActivityAttributes.ReaderKind {

@@ -19,13 +19,7 @@ struct OfflineTasksStatusView: View {
           title: SyncStatus.paused.label,
           systemImage: SyncStatus.paused.icon
         )
-      } else if summary.isEmpty {
-        statusBadge(
-          title: SyncStatus.idle.label,
-          systemImage: SyncStatus.idle.icon
-        )
       } else {
-
         if summary.downloadingCount > 0 {
           statusBadge(
             title: "\(summary.downloadingCount)",

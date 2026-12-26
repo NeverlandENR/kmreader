@@ -274,12 +274,14 @@ struct DivinaControlsOverlayView: View {
                   Text(book.metadata.title)
                     .lineLimit(2)
                 } else {
-                  Text("#\(book.metadata.number) - \(book.metadata.title)")
+                  Text(book.readerChapterTitle)
                     .lineLimit(1)
-                  Text(book.seriesTitle)
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                    .lineLimit(1)
+                  if !ComicTitleLine.names(series: book.seriesTitle, in: book.metadata.title) {
+                    Text(book.seriesTitle)
+                      .foregroundStyle(.secondary)
+                      .font(.caption)
+                      .lineLimit(1)
+                  }
                 }
               }
             }
@@ -401,34 +403,24 @@ struct DivinaControlsOverlayView: View {
         HStack {
           Spacer(minLength: 0)
 
-          Button {
-            showingPageJumpSheet = true
-          } label: {
-            HStack(spacing: 6) {
-              Image(systemName: "bookmark")
-              Text("\(displayedCurrentPage) / \(currentSegmentPageCount)")
-                .monospacedDigit()
-                .contentTransition(.numericText())
-            }
-            .contentShape(Capsule())
-          }
-          .readerControlButtonStyle()
-          .disabled(!viewModel.hasPages)
-          #if os(tvOS)
-            .focused($focusedControl, equals: .pageNumber)
+          #if os(macOS)
+            // Off the page: in the corner margin, next to the translate button.
+            pageButton
+            mangaTranslationControlButton
+          #else
+            pageButton
+            Spacer(minLength: 0)
           #endif
-          .animation(animation, value: displayedCurrentPage)
-          .animation(animation, value: currentSegmentPageCount)
-
-          Spacer(minLength: 0)
         }
         .allowsHitTesting(true)
         .overlay(alignment: .leading) {
           panelModeControlButton
         }
-        .overlay(alignment: .trailing) {
-          mangaTranslationControlButton
-        }
+        #if !os(macOS)
+          .overlay(alignment: .trailing) {
+            mangaTranslationControlButton
+          }
+        #endif
         .optimizedControlSize()
       }
 
@@ -437,6 +429,27 @@ struct DivinaControlsOverlayView: View {
         .animation(animation, value: progress)
         .animation(animation, value: progressHorizontalPadding)
     }
+  }
+
+  private var pageButton: some View {
+    Button {
+      showingPageJumpSheet = true
+    } label: {
+      HStack(spacing: 6) {
+        Image(systemName: "bookmark")
+        Text("\(displayedCurrentPage) / \(currentSegmentPageCount)")
+          .monospacedDigit()
+          .contentTransition(.numericText())
+      }
+      .contentShape(Capsule())
+    }
+    .readerControlButtonStyle()
+    .disabled(!viewModel.hasPages)
+    #if os(tvOS)
+      .focused($focusedControl, equals: .pageNumber)
+    #endif
+    .animation(animation, value: displayedCurrentPage)
+    .animation(animation, value: currentSegmentPageCount)
   }
 
   @ViewBuilder

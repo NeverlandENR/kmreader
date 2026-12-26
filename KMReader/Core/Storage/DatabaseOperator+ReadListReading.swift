@@ -230,7 +230,11 @@ extension DatabaseOperator {
               readListId: readList.readListId,
               readListName: readList.name,
               bookId: book.bookId,
-              bookTitle: book.oneshot ? book.metaTitle : "\(book.metaNumber) - \(book.metaTitle)",
+              bookTitle: book.oneshot
+                ? book.metaTitle
+                : ComicTitleLine.text(
+                  number: book.metaNumber, title: book.metaTitle,
+                  isGuide: MetadataIndex.contains(index: book.metaTagsIndex, value: ComicRating.guide.tag)),
               bookProgress: bookProgress,
               downloadStatus: book.downloadStatus,
               libraryId: book.libraryId,

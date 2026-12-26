@@ -28,18 +28,10 @@ struct SeriesHeroInfoView: View {
       DetailChipFlow(items: creatorItems, collapsedLimit: 4)
 
       DetailHeroMetadataGroup {
-        if let releaseDate = series.booksMetadata.releaseDate {
-          DetailMetadataRow(
-            systemImage: "calendar",
-            text: Text(releaseDate)
-          )
-        }
-        if let status = series.metadata.status, !status.isEmpty {
-          DetailMetadataRow(
-            systemImage: series.statusIcon,
-            text: Text(series.statusDisplayName),
-            color: series.statusColor
-          )
+        if let runText {
+          runText
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         if let language = series.metadata.language, !language.isEmpty {
           DetailMetadataRow(
@@ -55,6 +47,19 @@ struct SeriesHeroInfoView: View {
         }
       }
     }
+  }
+
+  /// "Since 1998, ongoing", or the year and status of a series that no longer runs.
+  private var runText: Text? {
+    let year = series.booksMetadata.releaseDate.map { String($0.prefix(4)) }
+    guard let status = SeriesStatus.fromAPIValue(series.metadata.status) else {
+      return year.map { Text(verbatim: $0) }
+    }
+    guard let year else { return Text(series.statusDisplayName) }
+    if status == .ongoing {
+      return Text("Since \(year), ongoing")
+    }
+    return Text(verbatim: "\(year), ") + Text(series.statusDisplayName)
   }
 
   private var sortedAuthors: [Author] {

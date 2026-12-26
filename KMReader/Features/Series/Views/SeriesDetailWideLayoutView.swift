@@ -72,16 +72,13 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
         SeriesHeroInfoView(series: series)
           .environment(\.detailHeroCentered, true)
 
-        DetailActionCard {
+        VStack(alignment: .leading, spacing: 10) {
           SeriesBookCountView(series: series)
           actions
         }
         .environment(\.detailHeroCentered, true)
         .frame(width: min(cardWidthCap, railWidth))
         .frame(maxWidth: .infinity, alignment: .center)
-
-        DetailTimestampsView(created: series.created, lastModified: series.lastModified)
-          .frame(maxWidth: .infinity, alignment: .center)
 
         VStack(alignment: .leading, spacing: 16) {
           SeriesSummaryView(series: series)

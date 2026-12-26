@@ -31,12 +31,12 @@ struct ReadListContinuationHorizontalCardView: View {
       downloadIcon: continuation.downloadStatus.displayIcon,
       downloadSpinning: continuation.downloadStatus.isPending,
       downloadColor: continuation.downloadStatus.failureColor
-    ) { palette in
+    ) {
       Spacer(minLength: 0)
 
       Text(continuation.readListName)
         .font(.system(size: LayoutConfig.horizontalCardFontSize, weight: .semibold))
-        .foregroundColor(palette.titleColor)
+        .foregroundColor(.primary)
         .lineLimit(2)
         .multilineTextAlignment(.leading)
 
@@ -45,14 +45,14 @@ struct ReadListContinuationHorizontalCardView: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(continuation.bookTitle)
           .font(.system(size: LayoutConfig.horizontalCardSeriesFontSize))
-          .foregroundColor(palette.seriesColor)
+          .foregroundColor(.secondary)
           .lineLimit(1)
 
         ReadListContinuationProgressText(continuation: continuation)
           .font(.system(size: LayoutConfig.horizontalCardMetaFontSize))
           .lineLimit(1)
       }
-      .foregroundColor(palette.metaColor)
+      .foregroundColor(.secondary)
 
       Spacer(minLength: 0)
     } menu: {

@@ -10,6 +10,7 @@ struct BookDetailContentView: View {
   let downloadStatus: DownloadStatus?
   let protectionSources: [OfflineProtectionSource]
   let inSheet: Bool
+  let readLists: [SidebarReadListItem]
 
   @AppStorage("thumbnailBlurUnreadCovers") private var thumbnailBlurUnreadCovers: Bool = false
 
@@ -28,12 +29,14 @@ struct BookDetailContentView: View {
     book: Book,
     downloadStatus: DownloadStatus?,
     protectionSources: [OfflineProtectionSource] = [],
-    inSheet: Bool
+    inSheet: Bool,
+    readLists: [SidebarReadListItem] = []
   ) {
     self.book = book
     self.downloadStatus = downloadStatus
     self.protectionSources = protectionSources
     self.inSheet = inSheet
+    self.readLists = readLists
   }
 
   private var coverBlurRadius: CGFloat {
@@ -69,16 +72,15 @@ struct BookDetailContentView: View {
               .buttonStyle(.plain)
             }
 
-            DetailTitleView(title: book.metadata.title)
+            DetailTitleView(title: book.readerChapterTitle)
 
             DetailChipFlow(items: authorItems, collapsedLimit: 4)
 
             DetailHeroMetadataGroup {
               if let releaseDate = book.metadata.releaseDate {
-                DetailMetadataRow(
-                  systemImage: "calendar",
-                  text: Text("Release Date: \(releaseDate)")
-                )
+                Text(BookReleaseDateText.text(for: releaseDate))
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
               }
 
               if let isbn = book.metadata.isbn, !isbn.isEmpty {
@@ -91,73 +93,12 @@ struct BookDetailContentView: View {
           }
         }
 
-        DetailActionCard {
-          VStack(alignment: isNarrowLayout ? .center : .leading, spacing: 2) {
-            let mediaStatus = book.media.statusValue
-            let number = book.metadata.number
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              if mediaStatus != .ready {
-                Label(mediaStatus.label, systemImage: mediaStatus.icon)
-                  .font(.subheadline.weight(.semibold))
-                  .foregroundStyle(mediaStatus.detailColor)
-              } else {
-                if !number.isEmpty {
-                  Text(verbatim: "#\(number)")
-                    .font(.subheadline.weight(.semibold))
-                }
-                Text("\(book.media.pagesCount) pages")
-                  .font(.subheadline)
-                  .foregroundStyle(.secondary)
-              }
-
-              if book.deleted {
-                Label("Unavailable", systemImage: "exclamationmark.circle")
-                  .font(.caption)
-                  .foregroundStyle(.red)
-              } else if let readProgress = book.readProgress {
-                if book.isCompleted {
-                  Label("Completed", systemImage: ReadStatus.read.icon)
-                    .symbolVariant(.fill)
-                    .font(.caption)
-                    .foregroundStyle(.green)
-                } else {
-                  Label(
-                    "Page \(readProgress.page) / \(book.media.pagesCount)",
-                    systemImage: ReadStatus.inProgress.icon
-                  )
-                  .font(.caption)
-                  .foregroundStyle(.orange)
-                }
-              } else {
-                Label("Unread", systemImage: ReadStatus.unread.icon)
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
-              }
-
-              if let downloadStatus, let icon = downloadStatus.displayIcon {
-                if !isNarrowLayout {
-                  Spacer()
-                }
-                OfflineProtectionStatusChip(
-                  label: downloadStatus.displayLabel,
-                  systemImage: icon,
-                  spinning: downloadStatus.isPending,
-                  color: downloadStatus.displayColor,
-                  sources: protectionSources
-                )
-              }
-            }
-
-            if let readProgress = book.readProgress, !book.deleted {
-              Label(
-                "Last Read: \(readProgress.readDate.formattedMediumDate)",
-                systemImage: "book.closed"
-              )
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: isNarrowLayout ? .center : .leading)
+        VStack(alignment: .leading, spacing: 10) {
+          BookReadingStatusSection(
+            book: book,
+            downloadStatus: downloadStatus,
+            protectionSources: protectionSources
+          )
 
           if !inSheet {
             BookActionsSection(
@@ -168,9 +109,6 @@ struct BookDetailContentView: View {
         }
         .frame(maxWidth: 480)
         .frame(maxWidth: .infinity, alignment: isNarrowLayout ? .center : .leading)
-
-        DetailTimestampsView(created: book.created, lastModified: book.lastModified)
-          .frame(maxWidth: .infinity, alignment: isNarrowLayout ? .center : .leading)
       }
       .environment(\.detailHeroCentered, isNarrowLayout)
 
@@ -192,6 +130,8 @@ struct BookDetailContentView: View {
 
       DetailChipFlow(items: linkItems, collapsedLimit: collapsedLinkLimit)
 
+      DetailMembershipSection(readLists: readLists)
+
       BookMediaInfoSection(book: book)
     }
     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { contentWidth = $0 }
@@ -208,7 +148,7 @@ struct BookDetailContentView: View {
   }
 
   private var tagItems: [DetailChipFlow.Item] {
-    (book.metadata.tags ?? []).localizedSorted().map {
+    ComicRating.excludingRatings(book.metadata.tags ?? []).localizedSorted().map {
       .init(
         title: $0,
         systemImage: "tag",

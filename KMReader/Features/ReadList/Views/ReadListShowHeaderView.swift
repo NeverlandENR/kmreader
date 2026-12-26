@@ -8,13 +8,11 @@ import SwiftUI
 /// The top of a reading list page, laid out like a show's page: the list's banner art across the width, its
 /// poster, name, summary and progress, and one button that resumes the list where the reader left it.
 @MainActor
-struct ReadListShowHeaderView<Actions: View>: View {
+struct ReadListShowHeaderView: View {
   let readList: ReadList
-  @ViewBuilder let actions: Actions
 
   @Environment(\.readerActions) private var readerActions
   @State private var banners = ReadListBannerStore.shared
-  @State private var showsFullSummary = false
   @State private var width: CGFloat = 1000
 
   private var headerHeight: CGFloat {
@@ -47,43 +45,35 @@ struct ReadListShowHeaderView<Actions: View>: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      ZStack(alignment: .bottomLeading) {
-        // As an overlay the filled image has no say in the width; in the layout it kept the window from narrowing.
-        Color.clear
-          .frame(height: headerHeight)
-          .overlay { backdrop }
-          .clipped()
+    ZStack(alignment: .bottomLeading) {
+      // As an overlay the filled image has no say in the width; in the layout it kept the window from narrowing.
+      Color.clear
+        .frame(height: headerHeight)
+        .overlay { backdrop }
+        .clipped()
 
-        LinearGradient(
-          colors: [.black.opacity(0.9), .black.opacity(0.4), .clear],
-          startPoint: .bottom,
-          endPoint: .top
-        )
+      LinearGradient(
+        colors: [.black.opacity(0.9), .black.opacity(0.4), .clear],
+        startPoint: .bottom,
+        endPoint: .top
+      )
 
-        HStack(alignment: .bottom, spacing: posterSpacing) {
-          if showsPoster {
-            ThumbnailImage(
-              id: readList.id, type: .readlist, shadowStyle: .basic, width: posterWidth, cornerRadius: 10)
-          }
-          info
-            .frame(maxWidth: infoWidth, alignment: .leading)
+      HStack(alignment: .bottom, spacing: posterSpacing) {
+        if showsPoster {
+          ThumbnailImage(
+            id: readList.id, type: .readlist, shadowStyle: .basic, width: posterWidth, cornerRadius: 10)
         }
-        .padding(inset)
-        // The banner is dark in both appearances.
-        .environment(\.colorScheme, .dark)
+        info
+          .frame(maxWidth: infoWidth, alignment: .leading)
       }
-      .frame(height: headerHeight)
-      .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-      .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
-      .padding(.horizontal)
-
-      DetailActionCard {
-        actions
-      }
-      .frame(maxWidth: 520, alignment: .leading)
-      .padding(.horizontal)
+      .padding(inset)
+      // The banner is dark in both appearances.
+      .environment(\.colorScheme, .dark)
     }
+    .frame(height: headerHeight)
+    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+    .padding(.horizontal)
     .task(id: readList.id) {
       await banners.load(readListId: readList.id)
     }
@@ -113,23 +103,26 @@ struct ReadListShowHeaderView<Actions: View>: View {
         .lineLimit(2)
         .minimumScaleFactor(0.7)
 
-      ReadListBookCountView(readList: readList)
-        .foregroundStyle(.white.opacity(0.8))
+      if continuation == nil {
+        Text("\(readList.bookIds.count) books")
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.white.opacity(0.8))
+      }
 
       if !readList.summary.isEmpty {
-        Text(readList.summary)
-          .font(.subheadline)
+        ReadListSummaryPreview(summary: readList.summary)
           .foregroundStyle(.white.opacity(0.85))
-          .lineLimit(showsFullSummary ? nil : 3)
-          .onTapGesture { withAnimation(.easeInOut(duration: 0.2)) { showsFullSummary.toggle() } }
       }
 
       if let continuation {
         VStack(alignment: .leading, spacing: 10) {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 4) {
             Text(String(localized: "Up next: \(continuation.bookTitle)"))
               .font(.caption.weight(.semibold))
               .lineLimit(1)
+            ProgressView(value: continuation.listProgress)
+              .tint(.white)
+              .frame(maxWidth: 220)
             ReadListContinuationProgressText(continuation: continuation, showsBookProgress: false)
               .font(.caption2)
           }

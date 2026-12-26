@@ -391,7 +391,7 @@
           return currentBook.metadata.title
         }
 
-        return "#\(currentBook.metadata.number) - \(currentBook.metadata.title)"
+        return currentBook.readerChapterTitle
       }
 
       return fallbackTitle

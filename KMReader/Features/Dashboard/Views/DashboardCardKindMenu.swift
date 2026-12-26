@@ -11,7 +11,7 @@ struct DashboardCardKindMenu: View {
   let section: DashboardSection
 
   @AppStorage("dashboard") private var dashboard: DashboardConfiguration = DashboardConfiguration()
-  @AppStorage("showDashboardCardKindMenu") private var showDashboardCardKindMenu: Bool = true
+  @AppStorage("showDashboardCardKindMenu") private var showDashboardCardKindMenu: Bool = false
 
   private var cardKindBinding: Binding<DashboardCardKind> {
     Binding(

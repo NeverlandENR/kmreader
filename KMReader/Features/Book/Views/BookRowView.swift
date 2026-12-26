@@ -22,7 +22,13 @@ struct BookRowView: View {
   @State private var showDeleteLocalConfirmation = false
 
   var shouldShowSeriesTitle: Bool {
-    return showSeriesTitle && !item.seriesTitle.isEmpty
+    return showSeriesTitle && !item.seriesTitle.isEmpty && !item.isGuide
+      && !ComicTitleLine.names(series: item.seriesTitle, in: item.metaTitle)
+  }
+
+  private var titleLine: String {
+    ComicTitleLine.text(
+      number: item.metaNumber, title: item.metaTitle, isGuide: item.isGuide, numberPrefix: "#")
   }
 
   var bookTitleLineLimit: Int {
@@ -67,7 +73,7 @@ struct BookRowView: View {
               if let rating = ComicRating(tags: item.book.metadata.tags) {
                 ComicRatingBadge(rating: rating)
               }
-              Text("#\(item.metaNumber) - \(item.metaTitle)")
+              Text(titleLine)
                 .foregroundColor(item.isCompleted ? .secondary : .primary)
                 .lineLimit(bookTitleLineLimit)
             }
@@ -75,56 +81,10 @@ struct BookRowView: View {
         }.adaptiveButtonStyle(.plain)
 
         HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-              if let releaseDate = item.metaReleaseDate, !releaseDate.isEmpty {
-                Text(releaseDate)
-              } else {
-                Text(item.created.formatted(date: .abbreviated, time: .omitted))
-              }
-              if let progressPage = item.progressPage,
-                let progressCompleted = item.progressCompleted
-              {
-                Text("•")
-                if progressCompleted {
-                  Image(systemName: ReadStatus.read.icon)
-                    .foregroundColor(.green)
-                  if let completedLastReadText = item.completedLastReadText {
-                    Text(completedLastReadText)
-                  }
-                } else {
-                  Image(systemName: ReadStatus.inProgress.icon)
-                    .foregroundColor(.orange)
-                  Text("Page \(progressPage)")
-                    .foregroundColor(.orange)
-                  Text("•")
-                  Text(item.progress, format: .percent.precision(.fractionLength(0)))
-                }
-              }
-            }
+          statusLine
             .font(.caption)
             .foregroundColor(.secondary)
             .lineLimit(1)
-
-            HStack(spacing: 4) {
-              let mediaStatus = item.media.statusValue
-              if item.isUnavailable {
-                Text("Unavailable")
-                  .foregroundColor(.red)
-              } else if mediaStatus != .ready {
-                Text(mediaStatus.label)
-                  .foregroundColor(mediaStatus.color)
-              } else {
-                Text("\(item.mediaPagesCount) pages")
-                  .foregroundColor(.secondary)
-                Text("•").foregroundColor(.secondary)
-                Text(item.size)
-                  .foregroundColor(.secondary)
-              }
-            }
-            .font(.footnote)
-            .lineLimit(1)
-          }
 
           Spacer()
 
@@ -192,6 +152,31 @@ struct BookRowView: View {
       Text(String(localized: "This will delete the book file and its reading progress from this device."))
     }
 
+  }
+
+  /// One fact per row: what is wrong with the file, else how far it is read, else how long it is.
+  @ViewBuilder
+  private var statusLine: some View {
+    if item.isUnavailable {
+      Text("Unavailable")
+        .foregroundColor(.red)
+    } else if item.media.statusValue != .ready {
+      Text(item.media.statusValue.label)
+        .foregroundColor(item.media.statusValue.color)
+    } else if item.isCompleted {
+      HStack(spacing: 4) {
+        Image(systemName: ReadStatus.read.icon)
+          .foregroundColor(.green)
+        if let completedLastReadText = item.completedLastReadText {
+          Text(completedLastReadText)
+        }
+      }
+    } else if let progressPage = item.progressPage {
+      Text("Page \(progressPage) of \(item.mediaPagesCount)")
+        .foregroundColor(.orange)
+    } else {
+      Text("\(item.mediaPagesCount) pages")
+    }
   }
 
   private func addToReadList(readListId: String) {

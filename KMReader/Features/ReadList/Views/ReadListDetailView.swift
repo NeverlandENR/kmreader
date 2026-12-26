@@ -51,10 +51,14 @@ struct ReadListDetailView: View {
   }
 
   @ViewBuilder
-  private var readListActions: some View {
+  private var continuationHint: some View {
     if let readList, readList.ordered, !readList.bookIds.isEmpty, !readListContinuationEnabled {
       ReadListContinuationHintView()
     }
+  }
+
+  @ViewBuilder
+  private var downloadActions: some View {
     if let item, current.capabilities.canReadOnline || item.downloadStatus != .notDownloaded {
       ReadListDownloadActionsSection(
         readListId: item.readListId,
@@ -99,7 +103,9 @@ struct ReadListDetailView: View {
             showSavedFilters: $showSavedFilters,
             selection: bookSelection
           ) {
-            readListActions
+            continuationHint
+          } actions: {
+            downloadActions
           }
         } else if hasError {
           readListLoadFailureView
@@ -120,7 +126,8 @@ struct ReadListDetailView: View {
                 ReadListDetailContentView(
                   readList: readList
                 ) {
-                  readListActions
+                  continuationHint
+                  downloadActions
                 }
               }
               .padding(.horizontal)

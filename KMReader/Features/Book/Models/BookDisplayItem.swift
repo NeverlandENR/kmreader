@@ -85,7 +85,11 @@ nonisolated struct BookDisplayItem: Equatable, Identifiable, Sendable {
     if book.oneshot {
       return book.metadata.title
     }
-    return String("\(book.metadata.number) - \(book.metadata.title)")
+    return ComicTitleLine.text(number: book.metadata.number, title: book.metadata.title, isGuide: isGuide)
+  }
+
+  var isGuide: Bool {
+    ComicRating(tags: book.metadata.tags) == .guide
   }
 
   var progress: Double {

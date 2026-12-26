@@ -5,33 +5,25 @@
 
 import SwiftUI
 
-/// Prominent capsule reading action for detail pages: a two-line label (action
-/// over a detail line) filling the action card, with an optional resolving
-/// spinner.
+/// Prominent capsule reading action for detail pages: one line naming what it
+/// opens, with an optional resolving spinner.
 struct ReadingActionButton: View {
   let label: String
-  let detail: Text
   var isResolving: Bool = false
   let action: () -> Void
+
+  @Environment(\.detailHeroCentered) private var heroCentered
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: 10) {
-        Image(systemName: "book.fill")
+        Image(systemName: "play.fill")
           .font(.callout)
 
-        VStack(alignment: .leading, spacing: 1) {
-          Text(label)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .contentTransition(.opacity)
-
-          detail
-            .font(.caption)
-            .opacity(0.85)
-            .lineLimit(1)
-            .contentTransition(.opacity)
-        }
+        Text(label)
+          .font(.headline)
+          .lineLimit(1)
+          .contentTransition(.opacity)
 
         if isResolving {
           ProgressView()
@@ -42,12 +34,10 @@ struct ReadingActionButton: View {
             .padding(.leading, 4)
         }
       }
-      .frame(maxWidth: .infinity)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 4)
     }
     .adaptiveButtonStyle(.borderedProminent)
-    .buttonBorderShape(.capsule)
-    // Text(verbatim:) keeps the separator out of string extraction.
-    .accessibilityLabel(Text(label) + Text(verbatim: ", ") + detail)
+    .frame(maxWidth: .infinity, alignment: heroCentered ? .center : .leading)
   }
 }
