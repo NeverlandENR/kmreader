@@ -60,6 +60,7 @@ nonisolated struct SeriesSearchFilters {
   var genresLogic: FilterLogic = .all
   var tags: [String]? = nil
   var tagsLogic: FilterLogic = .all
+  var excludedTag: String? = nil
   var notableEntities: [NotableEntity]? = nil
   var notableEntitiesLogic: FilterLogic = .all
   var languages: [String]? = nil
@@ -182,6 +183,10 @@ extension SeriesSearch {
       }
       let wrapperKey = filters.tagsLogic == .all ? "allOf" : "anyOf"
       conditions.append([wrapperKey: tagConditions])
+    }
+
+    if let excludedTag = filters.excludedTag {
+      conditions.append(["tag": ["operator": "isNot", "value": excludedTag]])
     }
 
     if let entities = filters.notableEntities, !entities.isEmpty {

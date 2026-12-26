@@ -14,6 +14,8 @@ struct BookRowView: View {
   var showSeriesNavigation: Bool = true
   /// Selection mode hides the menu: the row's only interaction is toggling.
   var showsEllipsis: Bool = true
+  /// The comic reading continues with: its row is highlighted.
+  var isNext: Bool = false
 
   @AppStorage("thumbnailBlurUnreadCovers") private var thumbnailBlurUnreadCovers: Bool = false
 
@@ -27,8 +29,9 @@ struct BookRowView: View {
   }
 
   private var titleLine: String {
-    ComicTitleLine.text(
-      number: item.metaNumber, title: item.metaTitle, isGuide: item.isGuide, numberPrefix: "#")
+    if item.isGuide { return ComicTitleLine.guideHeading(item.metaTitle) }
+    return ComicTitleLine.text(
+      number: item.metaNumber, title: item.metaTitle, isGuide: false, numberPrefix: "#")
   }
 
   var bookTitleLineLimit: Int {
@@ -125,6 +128,22 @@ struct BookRowView: View {
         }
       }
     }
+    .padding(.vertical, 4)
+    .padding(.horizontal, 8)
+    .background {
+      if isNext {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+          .fill(Color.accentColor.opacity(0.1))
+      }
+    }
+    // The highlight reaches past the row, so covers stay aligned whether or not they have it.
+    .padding(.vertical, -4)
+    .padding(.horizontal, -8)
+    #if !os(tvOS)
+      .contentShape(Rectangle())
+      // The whole row opens the comic; the menu keeps its own taps, and selection mode turns hit testing off.
+      .onTapGesture { onReadBook?(false) }
+    #endif
     .sheet(isPresented: $showReadListPicker) {
       ReadListPickerSheet(
         bookIds: [item.bookId],
@@ -175,7 +194,12 @@ struct BookRowView: View {
       Text("Page \(progressPage) of \(item.mediaPagesCount)")
         .foregroundColor(.orange)
     } else {
-      Text("\(item.mediaPagesCount) pages")
+      if isNext {
+        Text("Up next")
+          .foregroundColor(.primary)
+      } else {
+        Text("\(item.mediaPagesCount) pages")
+      }
     }
   }
 

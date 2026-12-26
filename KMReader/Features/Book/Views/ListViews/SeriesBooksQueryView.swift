@@ -12,6 +12,8 @@ struct SeriesBooksQueryView: View {
   let browseLayout: BrowseLayoutMode
   let isSelectionMode: Bool
   @Binding var selectedBookIds: Set<String>
+  let nextBookId: String?
+  let onNextBookAppear: () -> Void
 
   private var columns: [GridItem] {
     LayoutConfig.adaptiveColumns(cardWidth: browseLayout.cardWidth)
@@ -27,7 +29,9 @@ struct SeriesBooksQueryView: View {
     browseOpts: BookBrowseOptions,
     browseLayout: BrowseLayoutMode,
     isSelectionMode: Bool,
-    selectedBookIds: Binding<Set<String>>
+    selectedBookIds: Binding<Set<String>>,
+    nextBookId: String? = nil,
+    onNextBookAppear: @escaping () -> Void = {}
   ) {
     self.seriesId = seriesId
     self.bookViewModel = bookViewModel
@@ -35,6 +39,8 @@ struct SeriesBooksQueryView: View {
     self.browseLayout = browseLayout
     self.isSelectionMode = isSelectionMode
     self._selectedBookIds = selectedBookIds
+    self.nextBookId = nextBookId
+    self.onNextBookAppear = onNextBookAppear
   }
 
   var body: some View {
@@ -71,12 +77,14 @@ struct SeriesBooksQueryView: View {
                 }
               }
               .onAppear {
+                if book.id == nextBookId { onNextBookAppear() }
                 if bookViewModel.pagination.shouldLoadMore(after: book) {
                   loadBooks(refresh: false)
                 }
               }
             }
           }
+          .scrollTargetLayout()
           .padding(.horizontal)
         case .list:
           LazyVStack {
@@ -95,6 +103,7 @@ struct SeriesBooksQueryView: View {
                     layout: .list,
                     showSeriesTitle: false,
                     showSeriesNavigation: false,
+                    isNext: book.id == nextBookId,
                     onItemMissing: {
                       bookViewModel.removeBook(id: book.id)
                     }
@@ -102,6 +111,7 @@ struct SeriesBooksQueryView: View {
                 }
               }
               .onAppear {
+                if book.id == nextBookId { onNextBookAppear() }
                 if bookViewModel.pagination.shouldLoadMore(after: book) {
                   loadBooks(refresh: false)
                 }
@@ -111,6 +121,7 @@ struct SeriesBooksQueryView: View {
               }
             }
           }
+          .scrollTargetLayout()
           .padding(.horizontal)
         }
       }

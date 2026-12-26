@@ -19,9 +19,12 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
   @Binding var showFilterSheet: Bool
   @Binding var showSavedFilters: Bool
   @Bindable var selection: BatchSelectionModel
+  let nextBookId: String?
   @ViewBuilder let actions: Actions
 
   @AppStorage("thumbnailBlurUnreadCovers") private var thumbnailBlurUnreadCovers: Bool = false
+
+  @State private var scrollTarget: String?
 
   /// Cover stays narrower than the rail instead of filling it edge to edge.
   private let coverWidth: CGFloat = LayoutConfig.detailWideCoverWidth
@@ -39,6 +42,7 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
     showFilterSheet: Binding<Bool>,
     showSavedFilters: Binding<Bool>,
     selection: BatchSelectionModel,
+    nextBookId: String?,
     @ViewBuilder actions: () -> Actions
   ) {
     self.series = series
@@ -50,6 +54,7 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
     self._showFilterSheet = showFilterSheet
     self._showSavedFilters = showSavedFilters
     self.selection = selection
+    self.nextBookId = nextBookId
     self.actions = actions()
   }
 
@@ -58,7 +63,7 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
   }
 
   var body: some View {
-    DetailWideLayoutView(availableWidth: availableWidth) { railWidth in
+    DetailWideLayoutView(availableWidth: availableWidth, columnScrollTarget: $scrollTarget) { railWidth in
       VStack(alignment: .leading, spacing: 20) {
         DetailCoverView(
           id: series.id,
@@ -104,7 +109,9 @@ struct SeriesDetailWideLayoutView<Actions: View>: View {
             bookViewModel: bookViewModel,
             showFilterSheet: $showFilterSheet,
             showSavedFilters: $showSavedFilters,
-            selection: selection
+            selection: selection,
+            nextBookId: nextBookId,
+            scrollTarget: $scrollTarget
           )
         }
       }

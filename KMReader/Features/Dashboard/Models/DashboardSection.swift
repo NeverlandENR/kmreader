@@ -81,7 +81,7 @@ enum DashboardSection: String, CaseIterable, Identifiable, Codable, Sendable {
     case .onDeck:
       return String(localized: "dashboard.onDeck")
     case .readListsInProgress:
-      return String(localized: "dashboard.readListsInProgress")
+      return String(localized: "Your Reading Lists")
     case .recentlyReleasedBooks:
       return String(localized: "dashboard.recentlyReleasedBooks")
     case .recentlyAddedBooks:

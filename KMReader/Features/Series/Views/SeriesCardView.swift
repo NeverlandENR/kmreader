@@ -48,6 +48,7 @@ struct SeriesCardView: View {
       cardWidth: cardWidth,
       isUnread: item.isUnread,
       navigationLink: item.navDestination,
+      titleLineLimit: 2,
       downloadIcon: item.downloadStatus.icon,
       downloadSpinning: item.downloadStatus.isPending,
       downloadColor: item.downloadStatus.failureColor

@@ -10,7 +10,8 @@ import SwiftUI
 struct DashboardReadListsShelfView: View {
   let libraryIds: [String]
 
-  @State private var readListIds: [String] = []
+  /// Starts from the last visit's lists, so the row is there at once and nothing below it moves.
+  @State private var readListIds = DashboardSectionCacheStore.shared.ids(for: .readListsInProgress)
   private let logger = AppLogger(.dashboard)
 
   var body: some View {
@@ -64,6 +65,7 @@ struct DashboardReadListsShelfView: View {
         sort: "lastModifiedDate,desc"
       )
       readListIds = page.content.map(\.id)
+      DashboardSectionCacheStore.shared.updateIfChanged(section: .readListsInProgress, ids: readListIds)
     } catch {
       logger.debug("Reading lists row not loaded: \(error)")
     }

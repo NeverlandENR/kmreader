@@ -34,6 +34,7 @@ struct BrowseContentView: View {
   @AppStorage("browseContent") private var browseContent: BrowseContentType = .series
   @AppStorage("dashboard") private var dashboard: DashboardConfiguration = DashboardConfiguration()
 
+  @State private var seriesTotalCount: Int?
   @State private var selection = BatchSelectionModel()
 
   init(
@@ -112,7 +113,8 @@ struct BrowseContentView: View {
     guard let facts = headerFacts else { return nil }
     switch browseContent {
     case .series:
-      return facts.seriesCount.map { Int($0) }
+      // The grid leaves out guide-only series, which the library facts count.
+      return seriesTotalCount ?? facts.seriesCount.map { Int($0) }
     case .books:
       return facts.booksCount.map { Int($0) }
     case .collections, .readlists, .smartlists:
@@ -193,7 +195,8 @@ struct BrowseContentView: View {
         showFilterSheet: $showFilterSheet,
         showSavedFilters: $showSavedFilters,
         selection: selection,
-        authViewModel: authViewModel
+        authViewModel: authViewModel,
+        totalCount: $seriesTotalCount
       )
     case .books:
       BooksBrowseView(

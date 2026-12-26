@@ -21,6 +21,8 @@ struct ReadListPartsView<Actions: View, FullList: View>: View {
   @State private var selectedPartId: Int?
   @State private var showsAll = false
   @State private var loadedFor: String?
+  /// Parts whose comics before the next one the reader asked to see.
+  @State private var partsShowingEarlier: Set<Int> = []
   /// Until the first load settles, the page holds the parts' shape instead of flashing the full list.
   @State private var isLoading = true
   private let logger = AppLogger(.dashboard)
@@ -59,12 +61,26 @@ struct ReadListPartsView<Actions: View, FullList: View>: View {
         partTabs(parts)
         if let part = selectedPart {
           LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(part.bookIds, id: \.self) { bookId in
+            let earlierCount = hiddenEarlierCount(in: part)
+            if earlierCount > 0 {
+              Button {
+                withAnimation(.appCurve()) { _ = partsShowingEarlier.insert(part.id) }
+              } label: {
+                Label("Show \(earlierCount) earlier comics", systemImage: "chevron.up")
+                  .contentShape(Rectangle())
+              }
+              .adaptiveButtonStyle(.bordered)
+              .optimizedControlSize()
+              .padding(.horizontal)
+              .padding(.vertical, 8)
+            }
+            ForEach(part.bookIds.dropFirst(earlierCount), id: \.self) { bookId in
               BookQueryItemView(
                 bookId: bookId,
                 layout: .list,
                 showSeriesTitle: true,
-                readListContext: readListContext
+                readListContext: readListContext,
+                isNext: bookId == continuationBookId
               )
               .padding(.horizontal)
               .padding(.vertical, 4)
@@ -164,6 +180,14 @@ struct ReadListPartsView<Actions: View, FullList: View>: View {
         withAnimation(.appCurve()) { proxy.scrollTo(selected, anchor: .center) }
       }
     }
+  }
+
+  /// How many rows come before the next comic, so the part opens on it. A row or two is not worth hiding.
+  private func hiddenEarlierCount(in part: ReadListPart) -> Int {
+    guard !partsShowingEarlier.contains(part.id), let continuationBookId,
+      let index = part.bookIds.firstIndex(of: continuationBookId), index > 2
+    else { return 0 }
+    return index
   }
 
   private func partBeingRead(in parts: [ReadListPart]?) -> Int? {

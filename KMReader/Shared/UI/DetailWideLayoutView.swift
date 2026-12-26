@@ -11,6 +11,9 @@ import SwiftUI
 /// away with the list.
 struct DetailWideLayoutView<Rail: View, Column: View>: View {
   let availableWidth: CGFloat
+  /// The row the right column shows, for a column whose list is its scroll target layout. Setting it
+  /// keeps that row in place while the rows around it load and settle their heights.
+  var columnScrollTarget: Binding<String?> = .constant(nil)
   @ViewBuilder let rail: (CGFloat) -> Rail
   @ViewBuilder let column: Column
 
@@ -20,30 +23,35 @@ struct DetailWideLayoutView<Rail: View, Column: View>: View {
     max(availableWidth * 0.382, 340)
   }
 
+  private let leadingMargin: CGFloat = 24
+  private let trailingMargin: CGFloat = 24
+  private let columnSpacing: CGFloat = 28
   /// Glass chips render their rim highlight only with a few points of room
   /// outside the capsule; flush against the rail's scroll bounds the rim is
-  /// clipped away. The rail's scroll bounds reach this far into the empty
-  /// space around the rail while leading padding and column spacing shrink
-  /// by the same amount, so the visual grid is unchanged.
+  /// clipped away. The rail reaches this far into the column spacing.
   private let railEffectMargin: CGFloat = 12
 
+  // The margins live inside the scroll views, which touch: each draws its own
+  // piece of the top bar's background, and a gap between them would show there.
   var body: some View {
-    HStack(alignment: .top, spacing: 28 - railEffectMargin) {
+    HStack(alignment: .top, spacing: 0) {
       ScrollView {
         rail(railWidth)
           .padding(.vertical)
       }
       .scrollIndicators(.hidden)
-      .contentMargins(.horizontal, railEffectMargin, for: .scrollContent)
-      .frame(width: railWidth + railEffectMargin * 2)
+      .contentMargins(.leading, leadingMargin, for: .scrollContent)
+      .contentMargins(.trailing, railEffectMargin, for: .scrollContent)
+      .frame(width: leadingMargin + railWidth + railEffectMargin)
 
       ScrollView {
         column
           .padding(.vertical)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
+      .scrollPosition(id: columnScrollTarget, anchor: .center)
+      .contentMargins(.leading, columnSpacing - railEffectMargin, for: .scrollContent)
+      .contentMargins(.trailing, trailingMargin, for: .scrollContent)
     }
-    .padding(.leading, 24 - railEffectMargin)
-    .padding(.trailing, 24)
   }
 }

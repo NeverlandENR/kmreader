@@ -149,7 +149,8 @@ struct DashboardView: View {
           DashboardHeroView(continuation: hero)
         }
         // The posters carry each list's progress, so they stand in for the lists-in-progress row.
-        if !renderedSections.contains(.readListsInProgress) {
+        // Without list continuation the section does not exist; the posters then sit under the banner.
+        if !readListContinuationEnabled {
           DashboardReadListsShelfView(libraryIds: effectiveLibraryIds)
         }
 

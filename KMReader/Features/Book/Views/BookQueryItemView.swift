@@ -15,6 +15,7 @@ struct BookQueryItemView: View {
   var horizontalCoverWidth: CGFloat? = nil
   var coverOnly: Bool = false
   var cardWidth: CGFloat = LayoutConfig.gridCardWidth
+  var isNext: Bool = false
   var onItemMissing: (() -> Void)? = nil
 
   @AppStorage("currentAccount") private var current: Current = .init()
@@ -31,6 +32,7 @@ struct BookQueryItemView: View {
     horizontalCoverWidth: CGFloat? = nil,
     coverOnly: Bool = false,
     cardWidth: CGFloat = LayoutConfig.gridCardWidth,
+    isNext: Bool = false,
     onItemMissing: (() -> Void)? = nil
   ) {
     self.bookId = bookId
@@ -41,6 +43,7 @@ struct BookQueryItemView: View {
     self.horizontalCoverWidth = horizontalCoverWidth
     self.coverOnly = coverOnly
     self.cardWidth = cardWidth
+    self.isNext = isNext
     self.onItemMissing = onItemMissing
 
   }
@@ -101,7 +104,8 @@ struct BookQueryItemView: View {
                 showDeleteConfirmation = true
               },
               showSeriesTitle: showSeriesTitle,
-              showSeriesNavigation: showSeriesNavigation
+              showSeriesNavigation: showSeriesNavigation,
+              isNext: isNext
             )
           }
         }

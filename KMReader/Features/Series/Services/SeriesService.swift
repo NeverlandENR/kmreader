@@ -19,6 +19,10 @@ nonisolated enum SeriesService {
     let sort = searchTerm?.isEmpty == false ? nil : browseOpts.sortString
     var filters = browseOpts.toSearchFilters()
     filters.libraryIds = libraryIds
+    // Guide pages come in series of their own, which are no comics to browse; a search or a tag filter still finds them.
+    if searchTerm?.isEmpty != false, filters.tags?.isEmpty != false {
+      filters.excludedTag = ComicRating.guide.tag
+    }
     let condition = SeriesSearch.buildCondition(filters: filters)
 
     let search = SeriesSearch(

@@ -183,10 +183,11 @@ final class DashboardViewModel {
           let result = try await section.fetchSeries(libraryIds: libraryIds, page: page, size: pageSize),
           loadID == sectionStates[section]?.pagination.loadID
         else { return }
-        let ids = result.content.map(\.id)
+        let series = result.content.filter { ComicRating(tags: $0.booksMetadata.tags) != .guide }
+        let ids = series.map(\.id)
         if isFirstPage {
           _ = sectionCacheStore.updateIfChanged(section: section, ids: ids)
-          section.widgetDataTarget?.update(series: result.content, instanceId: instanceId, libraryIds: libraryIds)
+          section.widgetDataTarget?.update(series: series, instanceId: instanceId, libraryIds: libraryIds)
         }
         applyPage(section: section, ids: ids, moreAvailable: !result.last)
       }

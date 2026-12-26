@@ -85,7 +85,8 @@ nonisolated struct BookDisplayItem: Equatable, Identifiable, Sendable {
     if book.oneshot {
       return book.metadata.title
     }
-    return ComicTitleLine.text(number: book.metadata.number, title: book.metadata.title, isGuide: isGuide)
+    if isGuide { return ComicTitleLine.guideHeading(book.metadata.title) }
+    return ComicTitleLine.text(number: book.metadata.number, title: book.metadata.title, isGuide: false)
   }
 
   var isGuide: Bool {
@@ -99,7 +100,7 @@ nonisolated struct BookDisplayItem: Equatable, Identifiable, Sendable {
   }
 
   var completedMetaText: String {
-    completedLastReadText ?? "\(book.media.pagesCount) pages"
+    completedLastReadText ?? String(localized: "\(book.media.pagesCount) pages")
   }
 
   var oneshot: Bool {

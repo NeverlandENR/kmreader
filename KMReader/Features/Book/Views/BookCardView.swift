@@ -164,7 +164,7 @@ struct BookCardView: View {
           .foregroundColor(overlay ? CardOverlayTextStyle.standard.secondaryColor : .secondary)
           .font(overlay ? .caption2 : .system(tertiaryTextStyle))
       }
-      Text(item.isCompleted ? item.completedMetaText : "\(item.mediaPagesCount) pages")
+      Text(item.isCompleted ? item.completedMetaText : String(localized: "\(item.mediaPagesCount) pages"))
         .lineLimit(1)
     }
   }

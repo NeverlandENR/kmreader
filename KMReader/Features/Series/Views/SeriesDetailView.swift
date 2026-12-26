@@ -85,6 +85,11 @@ struct SeriesDetailView: View {
     series?.hasStartedReading == true
   }
 
+  /// The comic to open the list on; nil for a series not started, whose list starts at the top anyway.
+  private var nextBookId: String? {
+    isResumingReading ? readingTargetBookForCurrentContext?.id : nil
+  }
+
   private var navigationTitle: String {
     series?.metadata.title ?? String(localized: "Series")
   }
@@ -151,7 +156,8 @@ struct SeriesDetailView: View {
             bookViewModel: bookViewModel,
             showFilterSheet: $showFilterSheet,
             showSavedFilters: $showSavedFilters,
-            selection: bookSelection
+            selection: bookSelection,
+            nextBookId: nextBookId
           ) {
             seriesActions
           }
@@ -187,7 +193,8 @@ struct SeriesDetailView: View {
                   bookViewModel: bookViewModel,
                   showFilterSheet: $showFilterSheet,
                   showSavedFilters: $showSavedFilters,
-                  selection: bookSelection
+                  selection: bookSelection,
+                  nextBookId: nextBookId
                 )
               }
             } else if hasError {

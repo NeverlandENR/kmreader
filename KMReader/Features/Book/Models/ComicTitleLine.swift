@@ -13,6 +13,11 @@ nonisolated enum ComicTitleLine {
     return "\(numberPrefix)\(number) - \(title)"
   }
 
+  /// A guide page's heading without "Guide: ", for places that already show the Guide badge.
+  static func guideHeading(_ title: String) -> String {
+    title.hasPrefix("Guide: ") ? String(title.dropFirst("Guide: ".count)) : title
+  }
+
   /// Whether the title already carries the series name, its trailing "(year)" aside.
   static func names(series: String, in title: String) -> Bool {
     let name = letters(series.replacing(/\s*\(\d{4}\)\s*$/, with: ""))

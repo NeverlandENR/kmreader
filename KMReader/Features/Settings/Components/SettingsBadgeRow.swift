@@ -21,8 +21,12 @@ struct SettingsBadgeRow: View {
 
   private var iconBadge: some View {
     Image(systemName: icon)
-      .font(.footnote)
-      .fontWeight(.semibold)
+      #if os(macOS)
+        .font(.title3)
+      #else
+        .font(.footnote)
+        .fontWeight(.semibold)
+      #endif
       .foregroundStyle(.white)
       .frame(width: 29, height: 29)
       .background(color, in: RoundedRectangle(cornerRadius: 6.5, style: .continuous))
@@ -31,7 +35,8 @@ struct SettingsBadgeRow: View {
   var body: some View {
     HStack {
       #if os(macOS)
-        // Outside a Label: the system restyles a sidebar label's icon on a selected row, washing out its color.
+        // Drawn flat: a sidebar blends its content with what is behind it, which washes the badge out on the
+        // white fill of the selected row.
         iconBadge
           .drawingGroup()
         titleText

@@ -15,6 +15,9 @@ struct SeriesBrowseView: View {
   @Bindable var selection: BatchSelectionModel
   let authViewModel: AuthViewModel
 
+  /// How many series the current query has, for the count shown above the grid.
+  var totalCount: Binding<Int?>? = nil
+
   @AppStorage("seriesBrowseOptions") private var storedBrowseOpts: SeriesBrowseOptions = SeriesBrowseOptions()
   @AppStorage("seriesBrowseLayout") private var browseLayout: BrowseLayoutMode = .grid
   @AppStorage("searchIgnoreFilters") private var searchIgnoreFilters: Bool = false
@@ -129,6 +132,9 @@ struct SeriesBrowseView: View {
       Task {
         await loadSeries(refresh: true)
       }
+    }
+    .onChange(of: viewModel.totalCount, initial: true) { _, count in
+      totalCount?.wrappedValue = count
     }
     .onReceive(NotificationCenter.default.publisher(for: .seriesProjectionDidChange)) { notification in
       let reasons = ContentProjectionNotifier.changeReasons(from: notification)

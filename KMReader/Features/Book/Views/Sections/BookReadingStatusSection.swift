@@ -25,11 +25,12 @@ struct BookReadingStatusSection: View {
 
   private var statusText: String {
     let pages = book.media.pagesCount
+    let pagesText = String(localized: "\(pages) pages")
     guard let progress = book.readProgress, let lastReadText else {
-      return String(localized: "\(pages) pages")
+      return pagesText
     }
     if book.isCompleted {
-      return String(localized: "\(pages) pages, finished \(lastReadText)")
+      return String(localized: "\(pagesText), finished \(lastReadText)")
     }
     return String(localized: "Page \(progress.page) of \(pages), last read \(lastReadText)")
   }
